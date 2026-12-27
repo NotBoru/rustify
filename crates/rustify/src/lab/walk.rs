@@ -9774,3 +9774,24 @@ async fn a_theme_puts_a_picture_behind_the_window() {
     }
     css::set_theme(Default::default(), false);
 }
+
+/// On Wayland a window on another workspace gets no frames, only what wakes the app.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
+async fn a_covered_window_follows_the_player() {
+    let mut w = Walk::playing(NORMAL).await;
+    let route = Route::item("spotify:album:water");
+    let page = w.desk().pages[&route].clone();
+    let (label, uri, tracks) = page.playback().expect("a playable page");
+    let shown = w.desk().audio.now_playing.clone().unwrap().uri;
+    w.desk().start(label, uri, tracks, 3);
+    let start = Instant::now();
+    while !(w.desk().v.starts.is_none() && w.desk().local.is_playing()) {
+        assert!(start.elapsed().as_secs() < 5, "still waits for the song it plays");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        w.desk().woken();
+    }
+    assert_eq!(w.desk().local.now_playing.as_ref().unwrap().uri, tracks[3].uri);
+    // The next frame has to see the change, or it shows the new song without its transition.
+    assert_eq!(w.desk().audio.now_playing.as_ref().unwrap().uri, shown);
+}

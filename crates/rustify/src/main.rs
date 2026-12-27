@@ -624,8 +624,7 @@ impl App for Rustify {
         // A covered window gets no frames, and the next song still needs its transition.
         let mut focus_main = false;
         if let Some(d) = self.desk.as_mut() {
-            d.local = d.player.snapshot();
-            d.mix_tick();
+            d.woken();
             d.tick_widget_background(Some(ctx));
             focus_main = d.take_widget_focus();
         }
