@@ -1061,9 +1061,13 @@ impl Desk {
     }
 
     pub fn rows(&mut self, ui: &mut Ui, list: Rows) {
+        self.filtered_rows(ui, list, None)
+    }
+
+    pub fn filtered_rows(&mut self, ui: &mut Ui, list: Rows, queue: Option<&[usize]>) {
         // Mixed lists have tempos and transitions between their songs.
         if css::apple() && !self.mixes(list.uri) {
-            return self.rows_apple(ui, list);
+            return self.rows_apple(ui, list, queue);
         }
         let (w, h) = (ui.available_width(), self.look.row);
         let ts = list.tracks;
@@ -1071,7 +1075,8 @@ impl Desk {
         let album = w > 640.
             && !list.uri.starts_with("spotify:album:")
             && ts.iter().take(30).any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
-        let mix = self.mixes(list.uri);
+        // Adjacent matches need not be adjacent in the mix.
+        let mix = queue.is_none() && self.mixes(list.uri);
         if mix {
             self.want_tempos(list.uri, ts.len(), ts.iter().map(|t| t.uri.as_str()))
         }
@@ -1290,13 +1295,15 @@ impl Desk {
                         self.remember_history(recent_item_from_track(t));
                     }
                     let ordered: Vec<Track>;
-                    let play_ts: &[Track] = if let Some(o) = list.order {
+                    // Resolve by source index so duplicates start at the right occurrence.
+                    let index = queue.and_then(|q| q.iter().position(|&j| j == src)).unwrap_or(i);
+                    let play_ts: &[Track] = if let Some(o) = queue.or(list.order) {
                         ordered = o.iter().filter_map(|&j| ts.get(j).cloned()).collect();
                         &ordered
                     } else {
                         ts
                     };
-                    self.play_index(list.name, list.uri, play_ts, i, ui.ctx.time)
+                    self.play_index(list.name, list.uri, play_ts, index, ui.ctx.time)
                 }
             }
         }

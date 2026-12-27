@@ -1253,6 +1253,7 @@ pub struct View {
     pub search_filter: usize,
     /// The filter that was shown before, and when it was left.
     pub filter_swap: Option<(usize, f64)>,
+    pub playlist_query: (String, String),
     /// When the current UI language was picked, for the fade/slide swap.
     pub lang_at: f64,
     /// Scroll position of each search page and filter. The state of a scroll
