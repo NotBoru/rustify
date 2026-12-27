@@ -28,6 +28,7 @@ pub struct ScrollArea {
     inset_top: f32,
     inset_bottom: f32,
     bar_inset: f32,
+    rail: f32,
     bars: bool,
     follow: Option<(f32, bool)>,
     speed: f32,
@@ -76,6 +77,7 @@ impl ScrollArea {
             inset_top: 0.0,
             inset_bottom: 0.0,
             bar_inset: 0.0,
+            rail: 0.0,
             bars: true,
             follow: None,
             speed: 1.0,
@@ -140,6 +142,12 @@ impl ScrollArea {
         self.bars = on;
         self
     }
+    /// Gives the vertical scrollbar a clickable margin outside the content.
+    pub fn rail(mut self, width: f32) -> Self {
+        self.rail = width.max(0.0);
+        self
+    }
+
     /// Dissolve content over this distance at the top and bottom.
     pub fn fade(mut self, top: f32, bottom: f32) -> Self {
         self.fade.top = top;
@@ -363,7 +371,7 @@ impl ScrollArea {
         }
 
         // Scroll bars.
-        let shown = ui.ctx.theme.scroll_bars && self.y && self.bars;
+        let shown = (ui.ctx.theme.scroll_bars || self.rail > 0.0) && self.y && self.bars;
         let pointer = ui.ctx.input.pointer;
         if pointer != s.last_pointer {
             s.last_pointer = pointer;
@@ -396,7 +404,9 @@ impl ScrollArea {
             let start = t0 + (track - len) * (off[a] / max[a]).clamp(0.0, 1.0);
             let reach = 10.0 + self.bar_inset;
             let edge = view.max - Vec2::splat(self.bar_inset.min(0.0));
-            let hit = if a == 1 {
+            let hit = if a == 1 && self.rail > 0.0 {
+                Rect { min: vec2(view.max.x, t0), max: vec2(view.max.x + self.rail, t1) }
+            } else if a == 1 {
                 Rect { min: vec2(view.max.x - reach, start), max: vec2(edge.x, start + len) }
             } else {
                 Rect { min: vec2(start, view.max.y - reach), max: vec2(start + len, edge.y) }
@@ -404,7 +414,7 @@ impl ScrollArea {
             let r = ui.interact(id.with(("bar", a)), hit, Sense::Drag);
             let p0 = if a == 1 { ui.ctx.input.press_origin.y } else { ui.ctx.input.press_origin.x };
             if r.pressed {
-                ax.grab = p0 - start;
+                ax.grab = if (start..=start + len).contains(&p0) { p0 - start } else { len * 0.5 };
             }
             if r.held
                 && let Some(p) = r.pointer
@@ -432,7 +442,8 @@ impl ScrollArea {
             let bw = 7.2;
             let i = self.bar_inset;
             let r = if a == 1 {
-                Rect { min: vec2(view.max.x - i - bw, start), max: vec2(view.max.x - i, start + len) }
+                let right = view.max.x - i + self.rail * 0.5;
+                Rect { min: vec2(right - bw, start), max: vec2(right, start + len) }
             } else {
                 Rect { min: vec2(start, view.max.y - i - bw), max: vec2(start + len, view.max.y - i) }
             };

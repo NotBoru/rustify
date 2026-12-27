@@ -6,38 +6,51 @@ use menus::Menu;
 use rust_glass::widgets::scroll::{restore_scroll_offset, scroll_offset, scroll_position, scroll_to, set_scroll_offset};
 use std::hash::Hash;
 
-fn fold_search(s: &str, buf: &mut String) {
-    buf.extend(s.chars().flat_map(char::to_lowercase).map(|c| match c {
-        'ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n',
-        'ó' => 'o', 'ś' => 's', 'ź' | 'ż' => 'z', other => other,
-    }));
+/// Lower case without accents, and with plain letters for those of another style, so "beyonce"
+/// finds Beyoncé and "make" finds 𝗠𝗔𝗞𝗘, ＭＡＫＥ and ᴍᴀᴋᴇ.
+pub fn plain_text(s: &str) -> String {
+    const SMALL_CAPITALS: &str = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡ";
+    icu_normalizer::DecomposingNormalizerBorrowed::new_nfkd()
+        .normalize_iter(s.chars())
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .flat_map(char::to_lowercase)
+        .map(|c| match SMALL_CAPITALS.chars().position(|s| s == c) {
+            Some(n) => (b'a' + n as u8) as char,
+            None if c == '’' => '\'',
+            None if c == 'ł' => 'l',
+            None => c,
+        })
+        .collect()
+}
+/// Whether every word of `q`, a [`plain_text`], is in the title, the artists or the album. Signs
+/// and spaces may be left out: "death" finds D>E>A>T>H and D E A T H, and "asap" finds A$AP.
+pub fn track_matches(t: &Track, q: &str) -> bool {
+    let album = t.album.as_ref().map_or("", |a| a.name.as_str());
+    let text = plain_text(&format!("{}\n{}\n{album}", t.title, t.artist_names));
+    let bare = |s: &str| s.replace('$', "s").chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).collect::<String>();
+    let letters = bare(&text);
+    // From the start of a word on, or "dea" would find "Made a".
+    let spaced = |w: &str| {
+        letters.lines().any(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            (0..words.len()).any(|i| {
+                let mut rest = words[i..].iter().flat_map(|s| s.chars());
+                w.chars().all(|c| rest.next() == Some(c))
+            })
+        })
+    };
+    q.split_whitespace().all(|word| {
+        let w = bare(word);
+        text.contains(word) || !w.is_empty() && (letters.contains(&w) || spaced(&w))
+    })
 }
 
 fn playlist_matches(tracks: &[Track], sorted: &[usize], query: &str) -> Option<Vec<usize>> {
+    let query = plain_text(query);
     let query = query.trim();
-    if query.is_empty() {
-        return None;
-    }
-    let mut normalized = String::new();
-    fold_search(query, &mut normalized);
-    let terms: Vec<_> = normalized.split_whitespace().collect();
-    let mut buf = String::with_capacity(150);
-    let mut rows = Vec::new();
-    for &idx in sorted {
-        let track = &tracks[idx];
-        buf.clear();
-        fold_search(&track.title, &mut buf);
-        buf.push(' ');
-        fold_search(&track.artist_names, &mut buf);
-        if let Some(album) = &track.album {
-            buf.push(' ');
-            fold_search(&album.name, &mut buf);
-        }
-        if terms.iter().all(|term| buf.contains(*term)) {
-            rows.push(idx);
-        }
-    }
-    Some(rows)
+    (!query.is_empty()).then(|| sorted.iter().copied()
+        .filter(|&idx| tracks.get(idx).is_some_and(|track| track_matches(track, query)))
+        .collect())
 }
 
 #[test]
@@ -495,6 +508,8 @@ impl Desk {
             if css::apple() {
                 // At the edge of the window, not on the covers.
                 scroll = scroll.bar_inset(3. - apple::PAD);
+            } else if column <= 0. && ui.available_width() > 420. {
+                scroll = scroll.width(ui.available_width() - 18.).rail(18.);
             }
             let outer = ui.clip;
             scroll.show(ui, |ui| {
@@ -672,6 +687,10 @@ impl Desk {
                     let response = ui.in_rect(("playlist-filter", &l.uri), input, |ui| {
                         ui.add(TextEdit::new(query).search().hint(&hint).width(w))
                     });
+                    if std::mem::take(&mut self.v.playlist_search_focus) {
+                        ui.ctx.focus_with_keys(response.id);
+                    }
+                    self.v.editing |= response.focused;
                     if response.changed() {
                         self.v.selection_anchor = None;
                     }

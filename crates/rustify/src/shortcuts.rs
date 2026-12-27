@@ -322,6 +322,12 @@ impl Desk {
             Action::Lyrics if self.v.expanded => self.show_mode(if self.v.stage.mode == 1 { 0 } else { 1 }),
             Action::Lyrics => self.flip(Pane::Lyrics),
             Action::Queue => self.flip(Pane::Queue),
+            Action::Search if !css::apple() && !self.v.expanded &&
+                matches!(self.pages.get(&self.route).map(AsRef::as_ref), Some(Page::List(_))) =>
+            {
+                self.v.playlist_search_focus = true;
+                ctx.request_repaint();
+            }
             Action::Search => {
                 // The big player hides the field.
                 self.v.focus_search = true;
