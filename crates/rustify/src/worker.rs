@@ -1073,10 +1073,6 @@ async fn export_tracks_job(
     }
     let sp = SpClient::new(j.api.clone()).with_quality(quality);
     let pf = Pathfinder::new(j.api.clone());
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .unwrap_or_default();
     let cache = AudioCache::default_dir();
     let mut album_cache: std::collections::HashMap<String, Option<AlbumPage>> =
         std::collections::HashMap::new();
@@ -1116,7 +1112,6 @@ async fn export_tracks_job(
                 &j.api,
                 &sp,
                 &pf,
-                &http,
                 &cache,
                 &track,
                 &dir,
@@ -1169,7 +1164,6 @@ async fn export_track(
     api: &ApiClient,
     sp: &SpClient,
     pf: &Pathfinder,
-    http: &reqwest::Client,
     cache: &AudioCache,
     track: &Track,
     dir: &std::path::Path,
@@ -1293,14 +1287,9 @@ async fn export_track(
             }
             continue;
         }
-        let fetched = match http.get(&url).send().await {
-            Ok(resp) if resp.status().is_success() => resp
-                .bytes()
-                .await
-                .ok()
-                .and_then(|b| rustify_core::ogg_tag::CoverArt::from_bytes(b.to_vec())),
-            _ => None,
-        };
+        let fetched = tokio::time::timeout(Duration::from_secs(15), api.get_public_bytes(&url, &[]))
+            .await.ok().and_then(Result::ok)
+            .and_then(|bytes| rustify_core::ogg_tag::CoverArt::from_bytes(bytes.to_vec()));
         cover_cache.insert(url, fetched.clone());
         if fetched.is_some() {
             cover = fetched;

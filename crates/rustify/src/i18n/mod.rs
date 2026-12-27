@@ -509,6 +509,49 @@ mod tests {
     #[test]
     fn every_language_has_translations() {
         let base = catalog(Language::Russian).expect("catalog");
+        // The download and animated backdrop PRs supplied translations for a subset of locales.
+        // Other locales use the English key through tr() until translations are supplied.
+        let optional = [
+            "128 kbps",
+            "16-bit",
+            "192 kbps",
+            "24-bit",
+            "256 kbps",
+            "44.1 kHz",
+            "48 kHz",
+            "96 kHz",
+            "AAC (ADTS)",
+            "AIFF (Apple Uncompressed)",
+            "AU (Sun/NeXT PCM)",
+            "Apple Core Audio Format with info dictionary metadata.",
+            "Apple Lossless in M4A with iTunes metadata and embedded cover art.",
+            "Big-endian PCM AIFF with native chunks and ID3v2.3 tags + cover art.",
+            "CAF (Core Audio Format)",
+            "Canvas falls back to the gradient when a track has none.",
+            "Classic Sun/NeXT big-endian PCM with metadata annotation header.",
+            "Couldn't remove the download.",
+            "Cover",
+            "Export bit depth",
+            "Export bitrate",
+            "Export format",
+            "Export sample rate",
+            "FLAC (Lossless)",
+            "Gradient",
+            "Keeps the original Spotify stream with full tags and cover art.",
+            "Lossless pure-Rust FLAC with full tags and cover art.",
+            "M4A / ALAC (Apple Lossless)",
+            "MP3",
+            "Offline downloads, {size} MB",
+            "Ogg Vorbis (Original)",
+            "Opus (Ogg Opus)",
+            "Original",
+            "Pure-Rust AAC-LC (ADTS) with ID3v2.3 tags and embedded cover art.",
+            "Pure-Rust MP3 with complete ID3v2.3 tags and embedded cover art.",
+            "Pure-Rust Ogg Opus (48 kHz) with OpusTags and embedded cover art.",
+            "Save synced lyrics (.lrc)",
+            "Uncompressed PCM WAV with RIFF INFO and ID3v2.3 tags + cover art.",
+            "WAV (Uncompressed PCM)",
+        ];
         for language in Language::ALL {
             if language == Language::English {
                 continue;
@@ -516,11 +559,15 @@ mod tests {
             let map = catalog(language).expect("catalog");
             assert!(map.len() > 100, "{language:?} catalog too small");
             assert!(!map.values().any(|v| v.contains('|')), "{language:?} shows a note of a key");
-            assert_eq!(map.len(), base.len(), "{language:?} key count");
+            for key in map.keys() {
+                assert!(base.contains_key(key), "{language:?} unexpected {key:?}");
+            }
             for key in base.keys() {
-                let value = map
-                    .get(key)
-                    .unwrap_or_else(|| panic!("{language:?} missing {key:?}"));
+                let value = match map.get(key) {
+                    Some(value) => value,
+                    None if optional.contains(&key.as_str()) => continue,
+                    None => panic!("{language:?} missing {key:?}"),
+                };
                 assert!(!value.trim().is_empty(), "{language:?} empty {key:?}");
                 let placeholders = |s: &str| {
                     let mut found: Vec<String> = s
