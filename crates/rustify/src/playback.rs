@@ -481,11 +481,10 @@ impl Desk {
         let b = sub(a, pad, 0., a.width() - 2. * pad, 32.);
         let r = ui.in_rect("seek", b, |ui| {
             ui.add(
-                Slider::new(&mut pos, 0.0..=1.0)
+                themed_slider(Slider::new(&mut pos, 0.0..=1.0))
                     .tracking()
                     .scale(0.52)
                     .width(b.width())
-                    .tint(WHITE)
                     .track_color(Color::white(0.18)),
             )
         });
@@ -615,12 +614,11 @@ impl Desk {
                 let mut thumb = Rect::default();
                 let r = ui.add_enabled(!locked, |ui| {
                     ui.add(
-                        Slider::new(&mut v, 0.0..=1.0)
+                        themed_slider(Slider::new(&mut v, 0.0..=1.0))
                             .step(VOLUME_STEP)
                             .scale(0.59)
                             .width(b.width())
                             .thumb_bounds(&mut thumb)
-                            .tint(WHITE)
                             .track_color(Color::white(0.18)),
                     )
                 });
@@ -1074,6 +1072,7 @@ impl Desk {
     pub fn more_menu(&mut self, ctx: &mut Context, width: f32) {
         let id = Self::more_id();
         let (mut close, mut song, mut key, mut tempo) = (false, false, false, false);
+        let mut add = None;
         let volume = self.v.more_has_volume;
         let [mini, full] = [shortcuts::Action::MiniPlayer, shortcuts::Action::FullScreen].map(|a| self.extra.shortcuts.label(a));
         rust_glass::widgets::popup::popup(ctx, id, self.v.more, 232., |ui| {
@@ -1095,6 +1094,12 @@ impl Desk {
             if let Some(t) = audio.now_playing.as_ref().filter(|t| width < SMALL_BAR && t.narration.is_none() && !local_files::is_local_uri(&t.uri)) {
                 if ui.add(MenuItem::new(tr("Liked")).icon(Icon::Heart).checked(self.saved(&t.uri))).clicked() {
                     self.like(ui.ctx, t)
+                }
+            }
+            if let Some(track) = audio.now_playing.as_ref().filter(|t| t.narration.is_none() && t.uri.starts_with("spotify:track:")) {
+                if ui.add(MenuItem::new(tr("Add to playlist")).icon(Icon::ListPlus)).clicked() {
+                    add = Some(track.clone());
+                    close = true;
                 }
             }
             if audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()) && ui.add(MenuItem::new(tr("Song options")).icon(Icon::Music)).clicked() {
@@ -1148,6 +1153,9 @@ impl Desk {
         });
         if close {
             ctx.set_popup(id, false)
+        }
+        if let Some(track) = add {
+            self.popup_from(ctx, menus::Menu::PlaylistPicker(Arc::from([track])), Some(self.v.more));
         }
         if song {
             self.song_menu(ctx);

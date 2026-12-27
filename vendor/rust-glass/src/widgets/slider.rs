@@ -23,6 +23,7 @@ pub struct Slider<'a> {
     width: Option<f32>,
     scale: f32,
     tint: Option<Color>,
+    tint_end: Option<Color>,
     knob: Option<Color>,
     track: Option<Color>,
     tracking: bool,
@@ -32,7 +33,7 @@ pub struct Slider<'a> {
 impl<'a> Slider<'a> {
     /// Creates a slider for `value` within `range`.
     pub fn new(value: &'a mut f32, range: RangeInclusive<f32>) -> Self {
-        Self { value, range, step: None, width: None, scale: 1.0, tint: None, knob: None, track: None, tracking: false, thumb_bounds: None }
+        Self { value, range, step: None, width: None, scale: 1.0, tint: None, tint_end: None, knob: None, track: None, tracking: false, thumb_bounds: None }
     }
     /// Follow a moving clock at the host's cadence without restarting the
     /// spring for every small update. Presses and large seeks still animate.
@@ -63,6 +64,13 @@ impl<'a> Slider<'a> {
     /// Sets the color of the filled part. The default is the accent color.
     pub fn tint(mut self, color: Color) -> Self {
         self.tint = Some(color);
+        self.tint_end = None;
+        self
+    }
+    /// Colors the filled part with a gradient that spans the whole track.
+    pub fn tint_gradient(mut self, start: Color, end: Color) -> Self {
+        self.tint = Some(start);
+        self.tint_end = Some(end);
         self
     }
     /// Sets the color of the thumb at rest.
@@ -170,7 +178,13 @@ impl Widget for Slider<'_> {
             fill_end(px, track, ox + x0, ox + x1)
         };
         if end - track.min.x >= track_h {
-            p.fill(Rect { min: track.min, max: vec2(end, track.max.y) }, Corner::Circular(track_h), accent);
+            let fill = Rect { min: track.min, max: vec2(end, track.max.y) };
+            if let Some(end) = self.tint_end.filter(|_| !flat || !used) {
+                let reach = (fill.width() / track.width().max(1.0)).clamp(0.0, 1.0);
+                p.gradient(fill, Corner::Circular(track_h), accent, accent.lerp(end, reach), vec2(1.0, 0.0));
+            } else {
+                p.fill(fill, Corner::Circular(track_h), accent);
+            }
         } else if end > track.min.x + 0.01 {
             let cut = Rect { min: track.min - vec2(1.0, 1.0), max: vec2(end, track.max.y + 1.0) };
             let m = p.add_mask(cut, 0.0, false, Feather::default());

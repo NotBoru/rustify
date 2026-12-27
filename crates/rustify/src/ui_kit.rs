@@ -31,6 +31,13 @@ pub const UV: Rect = rect(0., 0., 1., 1.);
 pub fn accent_color() -> Color {
     css::active().accent.unwrap_or(ACCENT)
 }
+pub fn themed_slider(slider: Slider<'_>) -> Slider<'_> {
+    let theme = css::active();
+    match (theme.button_active_bg.or(theme.accent), theme.button_active_bg_bottom) {
+        (Some(start), Some(end)) => slider.tint_gradient(start, end),
+        _ => slider.tint(WHITE),
+    }
+}
 pub fn text_color() -> Color {
     css::active().text.unwrap_or(WHITE)
 }

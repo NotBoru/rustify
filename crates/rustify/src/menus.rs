@@ -139,6 +139,7 @@ pub enum Menu {
     JoinJam(String),
     Clear,
     Song(Box<Track>, Option<(String, String)>),
+    PlaylistPicker(Arc<[Track]>),
     SelectedSongs { name: String, uri: String, tracks: Arc<[Track]>, ids: Vec<String> },
     /// The shorter one of the sheet with the song that plays and of the liked songs, in the order that
     /// Spotify has. On the page of an artist it has a bit more, and does not lead there.
@@ -236,6 +237,7 @@ impl Menu {
             JoinJam(link) => format!("jam:{link}"),
             Clear => "clear".into(),
             Whole { item, .. } => format!("whole:{}", item.uri),
+            PlaylistPicker(_) => "playlist-picker".into(),
             SelectedSongs { uri, .. } => format!("selected:{uri}"),
             Sorting(_) => "sorting".into(),
             Columns { album, .. } => format!("columns:{album}"),
@@ -1335,6 +1337,9 @@ impl Desk {
                         ))
                     }
                 }
+            }
+            PlaylistPicker(tracks) => {
+                list.push(Entry::submenu(Icon::ListPlus, tr("Add to playlist"), SubKind::Pick(tracks.clone())))
             }
             SelectedSongs { tracks, uri, ids, .. } => {
                 list.push(Entry::new(Icon::Play, tr("Play"), Do::PlaySelected));
