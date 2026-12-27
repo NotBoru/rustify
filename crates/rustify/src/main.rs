@@ -55,6 +55,7 @@ mod transpose;
 mod tray;
 mod ui_kit;
 mod updater;
+mod widget_ipc;
 mod worker;
 
 use i18n::{format_count, format_duration_long, label, subtitle, tf, tr};
@@ -145,6 +146,21 @@ impl Rustify {
             w.is_visible() != Some(false) && w.is_minimized() != Some(true)
         }));
     }
+    fn show_main_window(&mut self, ctx: &mut Context) {
+        ctx.show_window();
+        tray::set_visible(true);
+        if let Some(d) = self.desk.as_mut() {
+            d.v.transition = Transition::Reveal;
+            d.v.transition_at = -1.;
+            d.v.entered = -1.;
+            d.v.prev_route = None;
+            d.v.prev_page = None;
+            d.v.loading_done = None;
+            d.v.loading_since = None;
+        } else {
+            self.login_since = None;
+        }
+    }
     fn pump_tray(&mut self, ctx: &mut Context) {
         let mut show = false;
         let mut hide = false;
@@ -177,19 +193,7 @@ impl Rustify {
         if quit {
             ctx.host_commands.push(HostCommand::Close);
         } else if show {
-            ctx.show_window();
-            tray::set_visible(true);
-            if let Some(d) = self.desk.as_mut() {
-                d.v.transition = Transition::Reveal;
-                d.v.transition_at = -1.;
-                d.v.entered = -1.;
-                d.v.prev_route = None;
-                d.v.prev_page = None;
-                d.v.loading_done = None;
-                d.v.loading_since = None;
-            } else {
-                self.login_since = None;
-            }
+            self.show_main_window(ctx);
         } else if hide {
             ctx.hide_window();
             tray::set_visible(false);
@@ -205,6 +209,7 @@ impl Rustify {
             }
             d.media = None;
             d.hotkeys = None;
+            d.shutdown_widget_ipc();
         }
         tray::shutdown();
     }
@@ -496,6 +501,7 @@ impl App for Rustify {
             d.sleep_poll(None);
             d.sync_discord();
             d.sync_tray();
+            d.tick_widget_background(None);
             d.drop_pictures()
         }
     }
@@ -545,9 +551,15 @@ impl App for Rustify {
     fn woken(&mut self, ctx: &mut Context) {
         self.pump_tray(ctx);
         // A covered window gets no frames, and the next song still needs its transition.
+        let mut focus_main = false;
         if let Some(d) = self.desk.as_mut() {
             d.local = d.player.snapshot();
-            d.mix_tick()
+            d.mix_tick();
+            d.tick_widget_background(Some(ctx));
+            focus_main = d.take_widget_focus();
+        }
+        if focus_main {
+            self.show_main_window(ctx);
         }
     }
     fn closed(&mut self) {
@@ -609,9 +621,11 @@ impl App for Rustify {
             self.mini.observe(w);
         }
         let mut drew_mini = false;
+        let mut focus_main = false;
         if self.skin().is_none() {
             if let Some(d) = self.desk.as_mut() {
-                d.tick(ctx)
+                d.tick(ctx);
+                focus_main = d.take_widget_focus();
             }
             background(ctx, self.glow.unwrap(), 0x8056fa);
             if let Some(skin) = skin::choose(ctx) {
@@ -623,6 +637,7 @@ impl App for Rustify {
             }
         } else if let Some(d) = self.desk.as_mut() {
             d.tick(ctx);
+            focus_main = d.take_widget_focus();
             if self.mini.active() && !d.can_mini_player() {
                 if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
                 d.v.mini_artwork.clear(ctx);
@@ -694,6 +709,9 @@ impl App for Rustify {
             self.apply_skin(ctx);
             background(ctx, self.glow.unwrap(), 0x8056fa);
             self.login_screen(ctx)
+        }
+        if focus_main {
+            self.show_main_window(ctx);
         }
         if drew_mini {
             chrome::no_controls()
@@ -880,6 +898,11 @@ struct Desk {
     connect: connect::Receiver,
     media: Option<media::Media>,
     hotkeys: Option<hotkeys::Hotkeys>,
+    widget_ipc: Option<widget_ipc::WidgetBridge>,
+    widget_folders: Vec<(u64, u64, String, String, Option<String>)>,
+    widget_folder_seq: u64,
+    widget_focus: bool,
+    widget_cover_fetch: Option<String>,
     pace: pace::Pace,
     jobs: Jobs,
     rx: mpsc::Receiver<Event>,
