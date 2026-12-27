@@ -536,6 +536,8 @@ async fn load_lrclib_for_mix(api: &ApiClient, track_uri: &str) -> Option<(Lyrics
     };
     // They are in whole seconds. What is off by more may have another beginning or a longer solo.
     Some((best, records.into_iter().filter(|(off, _)| *off <= 1000).map(|(_, l)| l).collect()))
+}
+
 async fn load_lrclib(api: &ApiClient, song: &Song) -> Option<Lyrics> {
     let (artist, seconds) = (song.artist(), song.seconds());
     let query = [("track_name", song.title.as_str()), ("artist_name", artist), ("album_name", &song.album), ("duration", &seconds)];
