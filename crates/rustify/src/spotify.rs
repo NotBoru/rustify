@@ -11,7 +11,7 @@ use rust_glass::{
 };
 use shell::{PAGE_MIN, RAIL, SLIDE};
 
-const TOP: f32 = 64.;
+pub const TOP: f32 = 64.;
 const BAR: f32 = 80.;
 /// From the edge of the page panel to what is on it.
 pub const SIDE: f32 = 24.;
@@ -104,7 +104,10 @@ impl Desk {
         let fold = slide(ctx, "library-fold", self.v.rail);
         let expand = shell::player_slide(ctx, self.v.expanded);
 
-        let (top, bottom) = (strip + TOP, s.bottom() - BAR);
+        // The buttons of the window are in the line with the search. The big player has them in the strip above it.
+        let line = if chrome::own_frame() { 0. } else { strip };
+        chrome::set_line(lerp(TOP, 34., expand));
+        let (top, bottom) = (line + TOP, s.bottom() - BAR);
         let h = bottom - top;
         let shelf = rect(gap, top, lerp(self.library_width(room), RAIL, fold), h);
         // Without room for a page next to it the side panel lies on top of the page.
@@ -130,7 +133,7 @@ impl Desk {
 
         self.dj.anchor = dj::NOWHERE;
         if expand < 0.999 {
-            self.top_bar(ctx, rect(0., strip, s.width(), TOP), 1. - expand);
+            self.top_bar(ctx, rect(0., line, s.width(), TOP), 1. - expand);
             if !full_page {
                 slab("library", shelf).presence(1. - expand).show(ctx, |ui| {
                     ui.clip = ui.clip.intersect(shelf);
@@ -344,10 +347,15 @@ impl Desk {
             ui.opacity = shown;
             let w = a.width();
             self.history_buttons(ui, sub(a, 12., 16., 72., 32.));
-            let field = (w * 0.36).clamp(220., 474.).round();
-            // In the middle, unless that leaves no room for the names on its other side.
+            // The picture of the listener stands before the buttons of the window.
+            let me = w - chrome::buttons(ui.ctx, self.v.fullscreen).width() - 8. - PLACE;
             let names = [0, 1, 2].map(|n| n as f32 * (PLACE + APART) + Self::named_place(ui, n)).into_iter().fold(0., f32::max);
-            let x = ((w - field - 56.) * 0.5).min(w - 52. - names - 8. - field - 56.).max(96.).round();
+            // In the middle, and shorter where that leaves no room for the names on its other side. In a
+            // small window it goes to the left, and in the smallest there is room for the pictures alone.
+            let usual = (w * 0.36).clamp(220., 474.);
+            let middle = 2. * (me - 8. - names) - w - 72.;
+            let field = usual.min(middle.max(320.)).min(me - 8. - 3. * PLACE - 2. * APART - 160.).round();
+            let x = ((w - field - 56.) * 0.5).min(me - 8. - names - 8. - field - 56.).max(96.).round();
             let b = sub(a, x, 8., 48., 48.);
             let (r, h) = hit(ui, "Home", b, tr("Home"));
             let on = matches!(self.route, Route::Home(_));
@@ -363,9 +371,11 @@ impl Desk {
                 self.search_box(ui, field, tr("What do you want to play?"));
                 ui.ctx.theme.control_height = usual
             });
-            self.me(ui, sub(a, w - 44., 16., 32., 32.));
+            let round = sub(a, me, 8., PLACE, PLACE);
+            ui.painter().fill(round, Corner::Capsule, card_color());
+            self.me(ui, round.shrink(8.));
             let x = x + 56. + field + 8.;
-            self.top_places(ui, sub(a, x, 8., w - x - 12., PLACE))
+            self.top_places(ui, sub(a, x, 8., me - 8. - x, PLACE))
         })
     }
     /// Width of the button at `n` with its name.
@@ -394,7 +404,11 @@ impl Desk {
                 if r.clicked() {
                     chosen = Some(route)
                 }
-                let whole = Self::named_place(ui, n).min(a.right() - b.left());
+                let named = Self::named_place(ui, n);
+                let whole = named.min(a.right() - b.left());
+                if r.hovered && whole < named {
+                    tooltip(ui.ctx, r.id, b, tr(name))
+                }
                 let color = if on { accent_color() } else { css::active().icon_color.unwrap_or_else(muted_color).lerp(text_color(), h) };
                 (out, t, i, tr(name), b, gel, color, whole)
             })

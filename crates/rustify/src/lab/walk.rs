@@ -24,8 +24,8 @@ impl App for Demo {
         self.0.pump_hotkeys(ctx);
         self.0.tick(ctx);
         self.0.shell(ctx, self.1);
-        if chrome::AS_ELSEWHERE.get() && css::apple() {
-            chrome::strip_apple(ctx, false, false, true);
+        if chrome::AS_ELSEWHERE.get() && (css::apple() || css::spotify()) {
+            chrome::strip_in_line(ctx, false, false, true);
         }
         self.0.copy_debug_info(ctx, None, info);
         self.0.share(ctx, None);
@@ -2959,6 +2959,46 @@ async fn apple_window_buttons() {
         w.wait().await;
         free(&w, "player");
         w.save(&format!("am-win-{tag}-player"));
+    }
+    chrome::AS_ELSEWHERE.set(false)
+}
+/// The Spotify version has the window buttons in the line with the search, and nothing lies below them.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
+async fn spotify_window_buttons() {
+    chrome::AS_ELSEWHERE.set(true);
+    for (size, tag) in [(WIDE, "wide"), ((1440, 844), "usual"), (NORMAL, "normal"), ((1000, 640), "medium"), (SMALL, "small")] {
+        let mut w = Walk::playing(size).await;
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.wait().await;
+        let line = |w: &Walk, what: &str| {
+            let all = w.host.ctx.access_nodes();
+            let place = |name: &str| all.iter().find(|n| n.label == name).unwrap_or_else(|| panic!("{tag} {what}: no {name}")).rect;
+            let corner = Rect { min: place("Minimize window").min, max: place("Close window").max };
+            assert_eq!(corner.max.x, size.0 as f32);
+            for n in all.iter().filter(|n| n.role.clickable() && !n.label.ends_with(" window")) {
+                assert!(!n.rect.intersects(&corner), "{tag} {what}: {} at {:?} lies below the buttons {corner:?}", n.label, n.rect);
+            }
+        };
+        line(&w, "home");
+        w.save(&format!("sp-win-{tag}"));
+        let place = |name: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == name).unwrap_or_else(|| panic!("no {name}")).rect;
+        let (home, me) = (place("Home"), place("Profile and settings"));
+        assert_eq!(home.center().y, place("Close window").center().y, "{tag}: they are in one row");
+        assert!(place("Local files").right() <= me.left(), "{tag}: the pictures end before the listener");
+        assert!(home.left() >= 84., "{tag}: the way back has room");
+        let files = place("Local files").center();
+        w.at(files);
+        w.wait().await;
+        w.save(&format!("sp-win-{tag}-name"));
+        w.at(w.find("Close window").unwrap());
+        w.wait().await;
+        w.save(&format!("sp-win-{tag}-hover"));
+        w.desk().v.pane = Pane::Queue;
+        w.desk().v.expanded = true;
+        w.wait().await;
+        line(&w, "player");
+        w.save(&format!("sp-win-{tag}-player"));
     }
     chrome::AS_ELSEWHERE.set(false)
 }
