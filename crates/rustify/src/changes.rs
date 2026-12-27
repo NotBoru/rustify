@@ -365,7 +365,7 @@ impl Desk {
     }
     pub fn finish_change_opt(
         &mut self,
-        ctx: Option<&mut Context>,
+        mut ctx: Option<&mut Context>,
         res: Result<Option<String>, &'static str>,
     ) {
         let Some(undo) = self.pending.take() else {
@@ -393,14 +393,14 @@ impl Desk {
                 {
                     self.likes = l.tracks.iter().map(|t| t.uri.clone()).collect()
                 }
-                if let Some(c) = ctx {
+                if let Some(c) = ctx.as_deref_mut() {
                     if !from_widget {
                         c.toast(Some(Icon::Warning), msg);
                     }
                 }
             }
             Ok(new) => {
-                if let Some(c) = ctx {
+                if let Some(c) = ctx.as_deref_mut() {
                     if !from_widget {
                         c.toast(Some(Icon::Check), undo.message);
                     }
