@@ -407,7 +407,7 @@ pub struct ArtistCity {
 }
 
 /// What is known of a record besides its card.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleaseFacts {
     /// `Album`, `Single`, `EP` or `Compilation`.
     pub kind: String,

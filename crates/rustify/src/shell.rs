@@ -311,7 +311,7 @@ impl Desk {
     }
     fn layout(&mut self, ctx: &mut Context) {
         self.drop_pane(ctx);
-        let (t, s) = (self.look, ctx.screen);
+        let (t, s) = (self.look, chrome::clear_bottom(ctx.screen));
         let gap = t.gap;
         self.v.library_typing = false;
         let top = if self.v.fullscreen { gap } else { chrome::top_inset(42.) };

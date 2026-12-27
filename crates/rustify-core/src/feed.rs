@@ -16,7 +16,7 @@ const MAX_AUDIO: usize = 8 * 1024 * 1024;
 const TAG: &str = "spotify:watch-feed:discovery-feed:";
 
 /// Where the previews of a page are, and the small picture on the button that opens them.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct FeedLink {
     pub uri: String,
     pub art: ImageSet,

@@ -274,6 +274,17 @@ pub fn longest<'a>(ui: &mut Ui, all: &[&'a str], size: f32, w: f32) -> &'a str {
     let fits = all.iter().find(|s| ui.ctx.measure(s, size, Weight::Regular).x <= w);
     fits.or(all.last()).copied().unwrap_or("")
 }
+
+/// `size`, made smaller until `s` fits in `w`, but not below 60 % of it. A phone is narrow, so a
+/// long heading gets smaller instead of being cut at both ends.
+pub fn fit_size(ui: &mut Ui, s: &str, size: f32, weight: Weight, w: f32) -> f32 {
+    let width = ui.ctx.measure(s, size, weight).x;
+    if width <= w || width <= 0. {
+        size
+    } else {
+        (size * w / width).floor().max(size * 0.6)
+    }
+}
 /// `s` cut to `w` with an ellipsis, or nothing when it fits as it is.
 pub fn fitted(ui: &mut Ui, s: &str, style: &TextStyle, w: f32) -> Option<std::rc::Rc<String>> {
     if ui.layout_text(s, style).size.x <= w + 0.05 {
