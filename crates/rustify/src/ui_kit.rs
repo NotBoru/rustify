@@ -1604,7 +1604,8 @@ pub fn percent_bubble(ctx: &mut Context, r: &Response, thumb: Rect, value: f32, 
     }
     let text = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
     let layout = ctx.text.layout(&text, &TextStyle::new(12.0).weight(Weight::Medium));
-    let width = layout.size.x + 22.0;
+    let compact = css::spotify() || ctx.theme.flat.is_some();
+    let width = layout.size.x + if compact { 16.0 } else { 22.0 };
     let size_id = id.with("width");
     if shown && was_shown != Some(true) {
         ctx.set(size_id, Spring::new(width));
@@ -1613,12 +1614,18 @@ pub fn percent_bubble(ctx: &mut Context, r: &Response, thumb: Rect, value: f32, 
     if t <= 0.001 {
         return;
     }
-    let size = vec2(width, layout.size.y + 13.0);
-    let rise = if ctx.theme.reduce_motion { 0.0 } else { 4.0 * t };
+    let size = vec2(width, layout.size.y + if compact { 8.0 } else { 13.0 });
+    let rise = if ctx.theme.reduce_motion { 0.0 } else if compact { 2.0 * t } else { 4.0 * t };
     let center = vec2(thumb.center().x, thumb.top() - 4.0 - rise - size.y * 0.5);
     let rect = Rect::from_center_size(center, size).clamp_inside(ctx.screen.shrink(6.0));
 
     let layer = ctx.layer(Id::new("tooltip"), Order::Tooltip);
+    if compact {
+        let mut p = ctx.painter(layer, Rect::EVERYTHING);
+        p.fill(rect, 5.0, Color::hex(0x282828).fade(t));
+        p.text_centered(rect, &layout, Color::WHITE.fade(t), 1.0);
+        return;
+    }
     let mut glass = Glass::new(rect, Corner::Capsule, ctx.theme.thick).presence(t);
     glass.material.shadow_radius = 14.0;
     glass.material.shadow_y = 5.0;
@@ -2516,6 +2523,37 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "lab")]
+    #[test]
+    fn spotify_progress_fill_follows_the_animating_thumb() {
+        use rust_glass::{input::Event, paint::Painted};
+
+        let mut ctx = Context::new();
+        ctx.theme.flat = Some(Color::hex(0x282828));
+        let mut frame = |mut progress: f32, events: &[Event]| {
+            ctx.begin_frame(vec2(360., 160.), 1., ctx.time + 1. / 60., events);
+            let (response, thumb) = region(&mut ctx, "page", rect(40., 90., 280., 32.), |ui| {
+                let mut thumb = Rect::default();
+                let r = ui.add(
+                    Slider::new(&mut progress, 0.0..=1.0)
+                        .tracking()
+                        .width(280.)
+                        .thumb_bounds(&mut thumb),
+                );
+                (r, thumb)
+            });
+            ctx.end_frame();
+            let fill = ctx.marks().iter().filter(|m| matches!(m.what, Painted::Cover)).nth(1).unwrap();
+            assert!((fill.rect.right() - thumb.center().x).abs() < 0.01);
+            (response, thumb)
+        };
+
+        let (r, initial) = frame(0.25, &[]);
+        let (_, moving) = frame(0.75, &[Event::PointerMoved(r.rect.center())]);
+        assert!(moving.center().x > initial.center().x);
+        assert!(moving.center().x < r.rect.left() + r.rect.width() * 0.73);
+    }
 
     #[cfg(feature = "lab")]
     #[test]

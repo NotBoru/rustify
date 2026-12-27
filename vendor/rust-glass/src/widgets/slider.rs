@@ -172,11 +172,7 @@ impl Widget for Slider<'_> {
         // The fill ends under the middle of the thumb. Near the ends it eases to
         // that end of the track, so it is empty with the thumb at the start and
         // full with the thumb at the end.
-        let end = if flat {
-            track.min.x + w * ((*self.value - lo) / span).clamp(0.0, 1.0)
-        } else {
-            fill_end(px, track, ox + x0, ox + x1)
-        };
+        let end = fill_end(px, track, ox + x0, ox + x1);
         if end - track.min.x >= track_h {
             let fill = Rect { min: track.min, max: vec2(end, track.max.y) };
             if let Some(end) = self.tint_end.filter(|_| !flat || !used) {
