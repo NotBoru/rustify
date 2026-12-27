@@ -7084,7 +7084,7 @@ async fn glass_layout() {
         let p = w.top(name);
         w.press(p);
         w.wait().await;
-        assert_eq!(model::sidebar_index(&w.desk().route), Some([0, 5, 2, 3, 4][n]), "{name}");
+        assert_eq!(model::sidebar_index(&w.desk().route), Some([0, 6, 2, 4, 5][n]), "{name}");
         w.save(&format!("86-place-{n}"));
     }
     // Liked Songs is the first of the lists, and nowhere else in the column, open or folded.

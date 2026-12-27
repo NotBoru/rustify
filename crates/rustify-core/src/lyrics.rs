@@ -117,6 +117,33 @@ pub struct Lyrics {
     pub is_rtl: bool,
 }
 
+impl Lyrics {
+    /// Formats synced lyrics as standard LRC (`[mm:ss.xx]line`), returning
+    /// `None` when there are no usable lines.
+    pub fn to_lrc(&self) -> Option<String> {
+        let synced = self.sync_type == "LINE_SYNCED" || self.lines.iter().any(|l| l.start_ms > 0);
+        let mut out = String::new();
+        for line in &self.lines {
+            let text = line.words.trim();
+            if text.is_empty() {
+                continue;
+            }
+            if synced {
+                let total_cs = line.start_ms / 10;
+                let cs = total_cs % 100;
+                let total_s = total_cs / 100;
+                let s = total_s % 60;
+                let m = total_s / 60;
+                out.push_str(&format!("[{m:02}:{s:02}.{cs:02}]{text}\n"));
+            } else {
+                out.push_str(text);
+                out.push('\n');
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+}
+
 fn xml_name(name: &[u8]) -> &[u8] {
     name.rsplit(|b| *b == b':').next().unwrap_or(name)
 }
@@ -550,7 +577,7 @@ async fn load_lrclib(api: &ApiClient, song: &Song) -> Option<Lyrics> {
     let title = song.plain_title();
     let search = [("track_name", title.as_str()), ("artist_name", artist)];
     let records = get_json(api, &format!("{LRCLIB_API}/search"), &search).await;
-    let improved = records.as_ref().and_then(Value::as_array).and_then(|found| best_lrclib_search(found, song.duration_ms));
+    let improved = records.as_ref().and_then(Value::as_array).and_then(|found| timed_records(found, song.duration_ms).into_iter().next().map(|(_, lyrics)| lyrics));
     match (improved, first) {
         (Some(best), Some(first)) if precision(&best) > precision(&first) => Some(best),
         (Some(best), None) => Some(best),

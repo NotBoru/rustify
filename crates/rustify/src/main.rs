@@ -46,6 +46,7 @@ mod motion;
 mod native;
 mod offline;
 mod pace;
+mod page_cache;
 mod pages;
 mod picture;
 mod playback;
@@ -765,6 +766,7 @@ impl App for Rustify {
                     d.extra.local_recent.clear();
                     d.extra.jam_people.clear();
                     d.extra.hidden_recent.clear();
+                    let _ = page_cache::clear_all();
                     d.shutdown(ctx);
                     self.desk = None;
                     #[cfg(windows)]
