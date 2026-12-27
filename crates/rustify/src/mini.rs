@@ -955,7 +955,7 @@ pub fn draw(
         let r=ui.in_rect("mini-volume",l.slider,|ui| {
             let from=ui.ctx.access_nodes().len();
             let r=ui.add_enabled(snapshot.can_volume,|ui|ui.add(
-                Slider::new(&mut volume,0.0..=1.0).scale(0.46).width(l.slider.width())
+                Slider::new(&mut volume,0.0..=1.0).step(VOLUME_STEP).scale(0.46).width(l.slider.width())
                     .thumb_bounds(&mut thumb)
                     .tint(text_color()).track_color(Color::white(0.13))));
             ui.ctx.access_label_since(from,tr("Volume"));
@@ -965,7 +965,7 @@ pub fn draw(
         if snapshot.can_volume {
             let wheel=ui.scroll_wheel(ui.make_id("mini-speaker-wheel"),l.mute.union(l.slider),false,true);
             if wheel.y!=0. {
-                volume=(volume+wheel.y/56.*0.05).clamp(0.,1.);
+                volume=playback::volume_steps(volume,wheel.y/56.);
                 action=Some(MiniAction::Volume(volume));
             }
         }
@@ -1035,8 +1035,8 @@ pub fn draw(
             Some(Action::Previous) if snapshot.can_previous=>Some(MiniAction::Previous),
             Some(Action::Next) if snapshot.can_next=>Some(MiniAction::Next),
             Some(Action::Mute) if snapshot.can_volume=>Some(MiniAction::Mute),
-            Some(Action::Louder) if snapshot.can_volume=>Some(MiniAction::Volume((snapshot.volume+0.05).min(1.))),
-            Some(Action::Quieter) if snapshot.can_volume=>Some(MiniAction::Volume((snapshot.volume-0.05).max(0.))),
+            Some(Action::Louder) if snapshot.can_volume=>Some(MiniAction::Volume(playback::volume_steps(snapshot.volume,1.))),
+            Some(Action::Quieter) if snapshot.can_volume=>Some(MiniAction::Volume(playback::volume_steps(snapshot.volume,-1.))),
             Some(Action::MiniPlayer)=>Some(MiniAction::Restore),
             _=>None,
         };
