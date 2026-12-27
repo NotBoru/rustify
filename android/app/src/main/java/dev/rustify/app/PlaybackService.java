@@ -10,6 +10,9 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -39,6 +42,9 @@ public final class PlaybackService extends Service {
 
     private MediaSession session;
     private boolean playing;
+    private AudioManager audioManager;
+    private AudioFocusRequest audioFocus;
+    private boolean holdsAudioFocus;
 
     /**
      * Shows the controls for the loaded track, or removes them when {@code active} is false.
@@ -88,6 +94,16 @@ public final class PlaybackService extends Service {
         NotificationChannel channel = new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         manager.createNotificationChannel(channel);
+
+        audioManager = getSystemService(AudioManager.class);
+        audioFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build())
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(this::onAudioFocusChange, new Handler(Looper.getMainLooper()))
+                .build();
 
         session = new MediaSession(this, "Rustify");
         session.setCallback(new MediaSession.Callback() {
@@ -162,11 +178,36 @@ public final class PlaybackService extends Service {
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
+        if (playing && !holdsAudioFocus) {
+            holdsAudioFocus = audioManager.requestAudioFocus(audioFocus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if (!holdsAudioFocus) {
+                nativeControl(2);
+            }
+        } else if (!playing) {
+            releaseAudioFocus();
+        }
         return START_NOT_STICKY;
+    }
+
+    private void onAudioFocusChange(int change) {
+        if (holdsAudioFocus && change < 0) {
+            releaseAudioFocus();
+            if (playing) {
+                nativeControl(2);
+            }
+        }
+    }
+
+    private void releaseAudioFocus() {
+        if (holdsAudioFocus) {
+            holdsAudioFocus = false;
+            audioManager.abandonAudioFocusRequest(audioFocus);
+        }
     }
 
     @Override
     public void onDestroy() {
+        releaseAudioFocus();
         if (session != null) {
             session.setActive(false);
             session.release();
