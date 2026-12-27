@@ -76,7 +76,7 @@ fn transfer_data(remote: &RemoteState) -> TransferState {
         playback: MessageField::some(Playback {
             timestamp: remote.timestamp,
             position_as_of_timestamp: remote.position_as_of_timestamp as i32,
-            playback_speed: 1.,
+            playback_speed: remote.playback_speed,
             is_paused: remote.is_paused,
             current_track: MessageField::some(context_track(&remote.track)),
             ..Default::default()
@@ -294,7 +294,7 @@ impl Publisher {
         let elapsed = self.sent.elapsed().as_millis() as u64;
         let expected = old
             .position_ms
-            .saturating_add(if old.is_playing() { elapsed } else { 0 });
+            .saturating_add(if old.is_playing() { (elapsed as f64 * f64::from(old.speed())) as u64 } else { 0 });
         let changed_track = old.now_playing.as_ref().map(|t| &t.uri)
             != s.now_playing.as_ref().map(|t| &t.uri)
             || old.finished_serial != s.finished_serial
@@ -307,6 +307,7 @@ impl Publisher {
             || old.paused != s.paused
             || old.playing != s.playing
             || old.audio_loading != s.audio_loading
+            || old.speed() != s.speed()
             || s.position_ms.abs_diff(expected) > 800
             || (s.is_playing() && elapsed > 30000);
         if !self.dirty

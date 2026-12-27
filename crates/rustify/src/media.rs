@@ -90,6 +90,7 @@ mod linux {
         shuffle: bool,
         loop_status: &'static str,
         volume: f64,
+        rate: f64,
         pending_seek: Option<i64>,
     }
 
@@ -106,6 +107,7 @@ mod linux {
                 shuffle: false,
                 loop_status: "None",
                 volume: 0.0,
+                rate: 1.0,
                 pending_seek: None,
             }
         }
@@ -195,7 +197,7 @@ mod linux {
         }
         #[zbus(property)]
         fn rate(&self) -> f64 {
-            1.0
+            self.with_state(|s| s.rate)
         }
         #[zbus(property)]
         fn shuffle(&self) -> bool {
@@ -369,6 +371,7 @@ mod linux {
                         zbus::block_on(iface.loop_status_changed(iface_ref.signal_emitter()))
                     }
                     "Shuffle" => zbus::block_on(iface.shuffle_changed(iface_ref.signal_emitter())),
+                    "Rate" => zbus::block_on(iface.rate_changed(iface_ref.signal_emitter())),
                     "Volume" => zbus::block_on(iface.volume_changed(iface_ref.signal_emitter())),
                     _ => Ok(()),
                 };
@@ -398,6 +401,11 @@ mod linux {
                 if state.status != status {
                     state.status = status;
                     changed.push("PlaybackStatus");
+                }
+                let rate = f64::from(a.speed());
+                if state.rate != rate {
+                    state.rate = rate;
+                    changed.push("Rate");
                 }
                 let loop_status = match a.repeat {
                     RepeatMode::Off => "None",
