@@ -14,7 +14,7 @@ path = "src/main.rs"
 lab = ["rustify-core/lab", "rustify-player/lab", "rust-glass/marks"]
 
 [dependencies]
-icu_normalizer = "2"
+icu_normalizer = { version = "2.2", default-features = false, features = ["compiled_data"] }
 rust-glass = { path = "../../vendor/rust-glass" }
 rustify-core = { path = "../rustify-core" }
 rustify-player = { path = "../rustify-player" }
