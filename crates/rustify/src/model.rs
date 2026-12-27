@@ -584,6 +584,14 @@ pub const ZOOM_STEPS: i8 = 3;
 pub fn zoom(steps: i8) -> f32 {
     ZOOM[(ZOOM_STEPS + steps.clamp(-ZOOM_STEPS, ZOOM_STEPS)) as usize]
 }
+/// What moves behind the app. Canvas falls back to the gradient.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Backdrop {
+    #[default]
+    Cover,
+    Gradient,
+    Canvas,
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaylistSort {
@@ -814,6 +822,7 @@ pub struct Extras {
     pub close_behavior: CloseBehavior,
     #[serde(skip_serializing)]
     pub plain: bool,
+    pub backdrop: Backdrop,
     pub output: Option<String>,
     pub audio_quality: AudioQuality,
     pub download_quality: AudioQuality,
@@ -1764,6 +1773,18 @@ mod tests {
         let None = extras.show_sort.get("spotify:show:other") else { panic!("unexpected order") };
         assert_eq!(EpisodeSort::default(), EpisodeSort::Oldest);
         assert_eq!(EpisodeSort::ALL.map(EpisodeSort::label), ["Oldest first", "Newest first"]);
+    }
+
+    #[test]
+    fn backdrop_defaults_to_cover_in_old_files() {
+        let old = r#"{"canvas":false,"plain":true,"eco":true,"history":[]}"#;
+        let mut extras: Extras = serde_json::from_str(old).unwrap();
+        assert_eq!(extras.backdrop, Backdrop::Cover);
+        assert!(extras.eco && !extras.canvas);
+        extras.backdrop = Backdrop::Gradient;
+        let saved = serde_json::to_vec(&extras).unwrap();
+        let extras: Extras = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(extras.backdrop, Backdrop::Gradient);
     }
     #[test]
     fn history() {

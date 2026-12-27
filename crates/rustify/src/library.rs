@@ -1869,6 +1869,30 @@ impl Desk {
                 self.adjust_theme()
             }
         }
+        if let Some(b) = self.setting(ui, tr("Background")) {
+            let mut mode = match self.extra.backdrop {
+                Backdrop::Cover => 0,
+                Backdrop::Gradient => 1,
+                Backdrop::Canvas => 2,
+            };
+            if ui
+                .in_rect("backdrop", b, |ui| {
+                    ui.add(
+                        Segmented::new(&mut mode, &[tr("Cover"), tr("Gradient"), tr("Canvas")])
+                            .width(b.width()),
+                    )
+                })
+                .changed()
+            {
+                self.extra.backdrop =
+                    [Backdrop::Cover, Backdrop::Gradient, Backdrop::Canvas][mode];
+                self.save();
+            }
+            para(
+                ui,
+                tr("Canvas falls back to the gradient when a track has none."),
+            );
+        }
         #[cfg(windows)]
         {
             if !searching { group(ui, tr("Startup and window behavior")); }
