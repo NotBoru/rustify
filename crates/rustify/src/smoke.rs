@@ -204,7 +204,7 @@ fn animated_backdrop() {
             }
             px.push(255)
         }
-        app.art.insert(&mut host.ctx, name.into(), Some((1, 1, vec![255; 4], 0, px)));
+        app.art.insert(&mut host.ctx, name.into(), Ok((1, 1, vec![255; 4], 0, px)));
     }
     // Mean change per channel between two frames, in the part without widgets.
     let run = |h: &mut Headless, app: &mut Stage, seconds: f64| {
