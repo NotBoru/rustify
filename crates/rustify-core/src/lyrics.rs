@@ -1,20 +1,31 @@
-//! Lyrics from Spotify and from LRCLIB, which often knows when each word is sung.
+//! Lyrics from Spotify and from open sources, which often know when each word is sung.
 
-use crate::catalog::load_track;
+mod amll;
+mod lrc_red;
+mod lyrics_plus;
+pub mod pacing;
+mod quality;
+mod search;
+mod song;
+mod ttml;
+mod verse;
+mod word_times;
+
 use crate::client::ApiClient;
 use crate::error::SpotifyError;
-use crate::lyrics_timing::mend;
 use crate::Pathfinder;
+use crate::catalog::load_track;
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 use rustify_proto::endpoints::SPCLIENT_BASE;
+use quality::Source;
+pub use search::load_lyrics;
 use serde_json::Value;
+use song::Song;
 use std::time::Duration;
 
 /// LRCLIB asks clients to say who they are.
 const LRCLIB_AGENT: &str = concat!("Rustify/", env!("CARGO_PKG_VERSION"), " (https://github.com/Davidonchik/rustify)");
-/// How long LRCLIB may still take once Spotify has answered, with lyrics and without.
-const LRCLIB_WAIT: [Duration; 2] = [Duration::from_millis(1500), Duration::from_secs(5)];
 /// How long its other records may still take once the best one is there.
 const LRCLIB_MORE: Duration = Duration::from_millis(400);
 
@@ -23,6 +34,20 @@ const LRCLIB_MORE: Duration = Duration::from_millis(400);
 const MOST_LINES: usize = 2048;
 const MOST_LETTERS: usize = 512;
 const LONGEST_MS: u64 = 86_400_000;
+const AGENT: &str = concat!("Rustify/", env!("CARGO_PKG_VERSION"), " (https://github.com/Davidonchik/rustify)");
+const LRCLIB_API: &str = "https://lrclib.net/api";
+const ANSWER_WAIT: Duration = Duration::from_secs(8);
+
+async fn get_text(api: &ApiClient, url: &str) -> Option<String> {
+    let answer = api.get_public_bytes(url, &[("User-Agent", AGENT)]);
+    let bytes = tokio::time::timeout(ANSWER_WAIT, answer).await.ok()?.ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+async fn get_json(api: &ApiClient, url: &str, query: &[(&str, &str)]) -> Option<Value> {
+    let url = reqwest::Url::parse_with_params(url, query).ok()?;
+    serde_json::from_str(&get_text(api, url.as_str()).await?).ok()
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct LyricLine {
@@ -30,6 +55,7 @@ pub struct LyricLine {
     pub end_ms: Option<u64>,
     pub words: String,
     pub syllables: Vec<Syllable>,
+    pub backing: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -223,6 +249,7 @@ pub fn parse_lyrics(v: &Value) -> Option<Lyrics> {
                 end_ms,
                 syllables: parse_syllables(line, &words, start_ms, end_ms).unwrap_or_default(),
                 words,
+                backing: false,
             });
         }
     }
@@ -427,7 +454,7 @@ fn parse_lyricsfile(file: &str) -> Option<Vec<LyricLine>> {
         .into_iter()
         .map(|(line, words)| {
             let text = line.words.trim();
-            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned() }
+            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned(), backing: false }
         })
         .collect();
     (!lines.is_empty() && lines.is_sorted_by_key(|l| l.start_ms)).then_some(lines)
@@ -443,9 +470,14 @@ fn parse_lrclib(v: &Value) -> Option<Lyrics> {
         let synced = text("syncedLyrics").and_then(|s| parse_lrc(true, s.as_bytes()));
         synced.or_else(|| parse_lrc(false, text("plainLyrics")?.as_bytes()))?
     };
-    l.is_rtl = l.lines.iter().flat_map(|l| l.words.chars()).find(|c| c.is_alphabetic()).is_some_and(|c| ('\u{590}'..='\u{8ff}').contains(&c));
+    l.is_rtl = is_rtl(&l.lines);
     l.provider_display_name = Some("LRCLIB".into());
     Some(l)
+}
+
+fn is_rtl(lines: &[LyricLine]) -> bool {
+    let first_letter = lines.iter().flat_map(|line| line.words.chars()).find(|c| c.is_alphabetic());
+    first_letter.is_some_and(|c| ('\u{590}'..='\u{8ff}').contains(&c))
 }
 
 fn lrclib_duration_ms(v: &Value) -> Option<u64> {
@@ -470,7 +502,7 @@ fn timed_records(found: &[Value], duration_ms: u64) -> Vec<(u64, Lyrics)> {
 }
 
 /// The record that is timed most closely, and all timed ones of the very same recording.
-async fn load_lrclib(api: &ApiClient, track_uri: &str) -> Option<(Lyrics, Vec<Lyrics>)> {
+async fn load_lrclib_for_mix(api: &ApiClient, track_uri: &str) -> Option<(Lyrics, Vec<Lyrics>)> {
     let t = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
     let artist = t.artists.first().map_or(&t.artist_names, |a| &a.name);
     let seconds = (t.duration_ms as f64 / 1000.).round().to_string();
@@ -504,6 +536,24 @@ async fn load_lrclib(api: &ApiClient, track_uri: &str) -> Option<(Lyrics, Vec<Ly
     };
     // They are in whole seconds. What is off by more may have another beginning or a longer solo.
     Some((best, records.into_iter().filter(|(off, _)| *off <= 1000).map(|(_, l)| l).collect()))
+async fn load_lrclib(api: &ApiClient, song: &Song) -> Option<Lyrics> {
+    let (artist, seconds) = (song.artist(), song.seconds());
+    let query = [("track_name", song.title.as_str()), ("artist_name", artist), ("album_name", &song.album), ("duration", &seconds)];
+    let first = get_json(api, &format!("{LRCLIB_API}/get"), &query).await.and_then(|v| parse_lrclib(&v));
+    if first.as_ref().is_some_and(|l| precision(l) >= 3) {
+        return first;
+    }
+    // The exact record can be an instrumental or plain entry even when another
+    // release of the same song, with the same length, has timed lyrics.
+    let title = song.plain_title();
+    let search = [("track_name", title.as_str()), ("artist_name", artist)];
+    let records = get_json(api, &format!("{LRCLIB_API}/search"), &search).await;
+    let improved = records.as_ref().and_then(Value::as_array).and_then(|found| best_lrclib_search(found, song.duration_ms));
+    match (improved, first) {
+        (Some(best), Some(first)) if precision(&best) > precision(&first) => Some(best),
+        (Some(best), None) => Some(best),
+        (_, first) => first,
+    }
 }
 
 /// How closely lyrics follow the song: not at all, by line, or by word.
@@ -517,40 +567,13 @@ fn precision(l: &Lyrics) -> u8 {
     }
 }
 
-/// Loads the lyrics of a track (`spotify:track:<id>`) from whoever has them timed more closely.
-pub async fn load_lyrics(api: &ApiClient, track_uri: &str) -> Result<Lyrics, SpotifyError> {
-    let (spotify, lrclib) = (load_spotify(api, track_uri), load_lrclib(api, track_uri));
-    tokio::pin!(spotify, lrclib);
-    let (spotify, early) = tokio::select! {
-        spotify = &mut spotify => (spotify, None),
-        lrclib = &mut lrclib => (spotify.await, Some(lrclib)),
-    };
-    let best = spotify.as_ref().is_ok_and(|l| precision(l) == 3);
-    let lrclib = match early {
-        Some(lrclib) => lrclib,
-        None if best => None,
-        None => tokio::time::timeout(LRCLIB_WAIT[spotify.is_err() as usize], lrclib).await.ok().flatten(),
-    };
-    let (mut best, records) = match (spotify, lrclib) {
-        (Ok(a), Some((b, mut records))) if precision(&b) > precision(&a) => {
-            records.push(a);
-            (b, records)
-        }
-        (Ok(a), Some((_, records))) => (a, records),
-        (Err(_), Some(lrclib)) => lrclib,
-        (spotify, None) => (spotify?, Vec::new()),
-    };
-    mend(&mut best, &records);
-    Ok(best)
-}
-
 /// From when to when somebody sings, for a mix. `None` when nobody knows. LRCLIB is only asked about
 /// songs that Spotify has no timed lyrics of, as this happens for many that nobody opened them for.
 pub async fn load_sung(api: &ApiClient, track_uri: &str) -> Option<Vec<(u32, u32)>> {
     if let Some(sung) = load_spotify(api, track_uri).await.ok().and_then(|l| sung(&l)) {
         return Some(sung);
     }
-    sung(&load_lrclib(api, track_uri).await?.0)
+    sung(&load_lrclib_for_mix(api, track_uri).await?.0)
 }
 
 fn sung(l: &Lyrics) -> Option<Vec<(u32, u32)>> {

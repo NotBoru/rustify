@@ -1140,7 +1140,7 @@ pub struct View {
     pub hears: String,
     /// The artists of songs that were played before their pages were kept were asked for.
     pub played_known: bool,
-    /// By song. `None` while they are worked out.
+    /// By text of the lyrics. `None` while they are worked out.
     pub readings: HashMap<String, Option<Arc<Vec<rustify_core::readings::LineReading>>>>,
     /// The song that went into the played ones last.
     pub played_last: String,
