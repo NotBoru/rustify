@@ -139,6 +139,7 @@ pub enum Menu {
     JoinJam(String),
     Clear,
     Song(Box<Track>, Option<(String, String)>),
+    SelectedSongs { name: String, uri: String, tracks: Arc<[Track]>, ids: Vec<String> },
     /// The shorter one of the sheet with the song that plays and of the liked songs, in the order that
     /// Spotify has. On the page of an artist it has a bit more, and does not lead there.
     Short(Box<Track>, Option<String>),
@@ -235,6 +236,7 @@ impl Menu {
             JoinJam(link) => format!("jam:{link}"),
             Clear => "clear".into(),
             Whole { item, .. } => format!("whole:{}", item.uri),
+            SelectedSongs { uri, .. } => format!("selected:{uri}"),
             Sorting(_) => "sorting".into(),
             Columns { album, .. } => format!("columns:{album}"),
             Controls => "controls".into(),
@@ -446,6 +448,7 @@ enum Do {
     PlayTrack,
     Queue(bool),
     QueueAll(Arc<[Track]>),
+    PlaySelected,
     Edit(String),
     Pin(String, bool),
     Sleep(SleepChoice),
@@ -1331,6 +1334,23 @@ impl Desk {
                             )),
                         ))
                     }
+                }
+            }
+            SelectedSongs { tracks, uri, ids, .. } => {
+                list.push(Entry::new(Icon::Play, tr("Play"), Do::PlaySelected));
+                list.push(Entry::new(Icon::PlayNext, tr("Play next"), Do::Queue(true)));
+                list.push(Entry::new(Icon::Queue, tr("Add to queue"), Do::QueueAll(tracks.clone())));
+                let online: Arc<[Track]> = tracks.iter().filter(|t| t.uri.starts_with("spotify:track:")).cloned().collect();
+                if !online.is_empty() {
+                    list.push(Entry::submenu(Icon::ListPlus, tr("Add to playlist"), SubKind::Pick(online.clone())).divider());
+                    let add = online.iter().any(|t| !self.saved(&t.uri));
+                    let mut seen = HashSet::new();
+                    let changes: Arc<[Track]> = online.iter().filter(|t| self.saved(&t.uri) != add && seen.insert(&t.uri)).cloned().collect();
+                    let label = if add { tr("Add to Liked Songs") } else { tr("Remove from Liked Songs") };
+                    list.push(Entry::new(Icon::Heart, label, Do::Change(Change::LikeMany(changes, add))));
+                }
+                if !ids.is_empty() {
+                    list.push(Entry::new(Icon::Trash, tr("Remove from playlist"), Do::Change(Change::RemoveMany(uri.clone(), ids.clone()))).divider().danger());
                 }
             }
             Whole { item, own, tracks } => {
@@ -2380,6 +2400,11 @@ impl Desk {
                         }
                     }
                 }
+                Do::PlaySelected => {
+                    if let SelectedSongs { name, uri, tracks, .. } = m {
+                        self.start(&name, &uri, &tracks, 0)
+                    }
+                }
                 Do::QueueAll(tracks) => {
                     for t in tracks.iter() {
                         if !self.track_blocked(t) {
@@ -2389,7 +2414,14 @@ impl Desk {
                     ctx.toast(Some(Icon::Queue), tr("Added to queue"))
                 }
                 Do::Queue(next) => {
-                    if let Song(t, _) | Short(t, _) = m {
+                    if let SelectedSongs { tracks, .. } = &m {
+                        for t in tracks.iter().rev() {
+                            if !self.track_blocked(t) {
+                                self.queue_track_active(t, true);
+                            }
+                        }
+                        ctx.toast(Some(Icon::PlayNext), tr("Playing next"));
+                    } else if let Song(t, _) | Short(t, _) = m {
                         if self.track_blocked(&t) {
                             ctx.toast(Some(Icon::Warning), tr("This artist is blocked."));
                         } else if next {

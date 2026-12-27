@@ -1046,7 +1046,19 @@ impl Desk {
             to_folder = pill(ui, "select-download-to", to_rect, to_label, Some(Icon::Folder), false);
             ui.enabled = old;
         }
-        if clear {
+        let more = rect(x - to_w - 38., a.top() + 6., 32., 32.);
+        let options = can && more.left() > a.left() + 90.
+            && icon(ui, "select-more", more, Icon::Ellipsis, tr("More options"), false);
+        if options {
+            let ids = list.own.map_or_else(Vec::new, |page| {
+                page.tracks.iter().zip(&page.uids)
+                    .filter(|(t, id)| self.v.selected_tracks.contains(&t.uri) && !id.is_empty())
+                    .map(|(_, id)| id.clone()).collect()
+            });
+            self.popup_from(ui.ctx, menus::Menu::SelectedSongs {
+                name: list.name.to_string(), uri: list.uri.to_string(), tracks: Arc::from(tracks), ids,
+            }, Some(more));
+        } else if clear {
             self.clear_track_selection();
             ui.ctx.request_repaint();
         } else if can && download {

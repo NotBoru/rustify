@@ -4,6 +4,7 @@ use actions::{PlaylistPosition as Position, RootlistPosition as Root};
 #[derive(Clone)]
 pub enum Change {
     Like(Track, bool),
+    LikeMany(Arc<[Track]>, bool),
     Save(LibraryItem, bool),
     Follow(String, bool),
     Pin(String, bool),
@@ -13,6 +14,7 @@ pub enum Change {
     Delete(String),
     Add(String, Arc<[Track]>),
     Remove(String, String),
+    RemoveMany(String, Vec<String>),
     Move(String, String, Position),
     Place(String, Root),
 }
@@ -32,14 +34,14 @@ pub struct Undo {
     delete: Option<String>,
     message: &'static str,
     membership: Option<(String, bool)>,
-    liked: Option<(String, bool)>,
+    liked: Vec<(String, bool)>,
     widget: Option<WidgetUndoHook>,
 }
 impl Change {
     fn message(&self) -> &'static str {
         match self {
-            Like(_, true) => tr("Added to Liked Songs"),
-            Like(_, false) => tr("Removed from Liked Songs"),
+            Like(_, true) | LikeMany(_, true) => tr("Added to Liked Songs"),
+            Like(_, false) | LikeMany(_, false) => tr("Removed from Liked Songs"),
             Save(i, true) if i.kind == LibraryKind::Artist => tr("Following|done"),
             Save(i, false) if i.kind == LibraryKind::Artist => tr("Unfollowed"),
             Save(_, true) => tr("Saved to Your Library"),
@@ -55,7 +57,7 @@ impl Change {
             Public(_, false) => tr("Made private"),
             Delete(_) => tr("Removed from library"),
             Add(..) => tr("Added to playlist"),
-            Remove(..) => tr("Removed from playlist"),
+            Remove(..) | RemoveMany(..) => tr("Removed from playlist"),
             Move(..) => tr("Track moved"),
             Place(..) => tr("Playlist moved"),
         }
@@ -66,6 +68,12 @@ impl Change {
         match self {
             Like(t, true) => actions::like_tracks(a, &[t.uri]).await?,
             Like(t, false) => actions::unlike_tracks(a, &[t.uri]).await?,
+            LikeMany(tracks, on) => {
+                let uris: Vec<_> = tracks.iter().map(|t| t.uri.clone()).collect();
+                for batch in uris.chunks(ADD_AT_ONCE) {
+                    if on { actions::like_tracks(a, batch).await? } else { actions::unlike_tracks(a, batch).await? }
+                }
+            }
             Save(i, on) => match (i.kind, on) {
                 (LibraryKind::Playlist, true) => {
                     actions::add_to_rootlist(a, user, &[i.uri], Root::Top).await?
@@ -113,6 +121,11 @@ impl Change {
                 }
             }
             Remove(u, id) => actions::remove_from_playlist(a, &u, &[id]).await?,
+            RemoveMany(u, ids) => {
+                for batch in ids.chunks(ADD_AT_ONCE) {
+                    actions::remove_from_playlist(a, &u, batch).await?;
+                }
+            }
             Move(u, id, pos) => actions::move_playlist_items(a, &u, &[id], pos).await?,
             Place(u, pos) => actions::move_in_rootlist(a, user, &[u], pos).await?,
         }
@@ -121,8 +134,8 @@ impl Change {
     fn keys(&self) -> Vec<Route> {
         match self {
             Follow(u, _) => vec![Route::User(u.clone())],
-            Like(..) => vec![Route::item(LIKED), Route::library()],
-            Add(u, _) | Remove(u, _) | Move(u, ..) | Edit(u, ..) | Public(u, _)
+            Like(..) | LikeMany(..) => vec![Route::item(LIKED), Route::library()],
+            Add(u, _) | Remove(u, _) | RemoveMany(u, _) | Move(u, ..) | Edit(u, ..) | Public(u, _)
                 if !u.contains(":folder:") =>
             {
                 vec![Route::item(u), Route::library()]
@@ -312,18 +325,15 @@ impl Desk {
                 c.preview(Arc::make_mut(p), r == &Route::library())
             }
         }
-        let liked = if let Like(t, _) = &c {
-            Some((t.uri.clone(), self.likes.contains(&t.uri)))
-        } else {
-            None
+        let (tracks, on): (&[Track], bool) = match &c {
+            Like(t, on) => (std::slice::from_ref(t), *on),
+            LikeMany(ts, on) => (ts, *on),
+            _ => (&[], false),
         };
-        if let Like(t, val) = &c {
-            if *val {
-                self.likes.insert(t.uri.clone());
-            } else {
-                self.likes.remove(&t.uri);
-            }
-        }
+        let liked = tracks.iter().map(|t| {
+            let was = if on { !self.likes.insert(t.uri.clone()) } else { self.likes.remove(&t.uri) };
+            (t.uri.clone(), was)
+        }).collect();
         self.v.revision += 1;
         let membership = if let Save(i, value) = &c {
             Some((
@@ -381,7 +391,7 @@ impl Desk {
                 if let Some((u, value)) = undo.membership {
                     self.v.membership.insert(u, value);
                 }
-                if let Some((u, was)) = undo.liked {
+                for (u, was) in undo.liked {
                     if was {
                         self.likes.insert(u);
                     } else {
