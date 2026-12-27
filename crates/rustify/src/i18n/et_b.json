@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Kutse on saadetud: {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Kutset ei saanud saata. Selle asemel kopeeriti link.",
  "{name} joined the Jam": "{name} liitus Jamiga",
- "{name} left the Jam": "{name} lahkus Jamist"
+ "{name} left the Jam": "{name} lahkus Jamist",
+ "Listening activity": "Kuulamistegevus",
+ "Listening activity isn't available": "Kuulamistegevus pole saadaval",
+ "Spotify didn't let this account read what friends are playing.": "Spotify ei lubanud sellel kontol lugeda, mida sõbrad kuulavad.",
+ "Couldn't load listening activity": "Kuulamistegevust ei saanud laadida",
+ "Check your connection and try again.": "Kontrolli ühendust ja proovi uuesti.",
+ "No listening activity": "Kuulamistegevust pole",
+ "What the people you follow play on Spotify shows here.": "Siin kuvatakse, mida sinu jälgitavad inimesed Spotifys kuulavad.",
+ "now": "praegu"
 }

@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Đã gửi lời mời đến {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Không thể gửi lời mời. Thay vào đó, liên kết đã được sao chép.",
  "{name} joined the Jam": "{name} đã tham gia Jam",
- "{name} left the Jam": "{name} đã rời Jam"
+ "{name} left the Jam": "{name} đã rời Jam",
+ "Listening activity": "Hoạt động nghe",
+ "Listening activity isn't available": "Hoạt động nghe không khả dụng",
+ "Spotify didn't let this account read what friends are playing.": "Spotify không cho phép tài khoản này đọc những gì bạn bè đang phát.",
+ "Couldn't load listening activity": "Không thể tải hoạt động nghe",
+ "Check your connection and try again.": "Hãy kiểm tra kết nối rồi thử lại.",
+ "No listening activity": "Chưa có hoạt động nghe",
+ "What the people you follow play on Spotify shows here.": "Những gì người bạn theo dõi đang phát trên Spotify sẽ hiện ở đây.",
+ "now": "vừa xong"
 }

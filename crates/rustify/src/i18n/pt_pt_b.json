@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Convite enviado a {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Não foi possível enviar o convite. Em vez disso, a ligação foi copiada.",
  "{name} joined the Jam": "{name} entrou na Jam",
- "{name} left the Jam": "{name} saiu da Jam"
+ "{name} left the Jam": "{name} saiu da Jam",
+ "Listening activity": "Atividade de audição",
+ "Listening activity isn't available": "A atividade de audição não está disponível",
+ "Spotify didn't let this account read what friends are playing.": "O Spotify não permitiu que esta conta lesse o que os amigos estão a ouvir.",
+ "Couldn't load listening activity": "Não foi possível carregar a atividade de audição",
+ "Check your connection and try again.": "Verifica a tua ligação e tenta novamente.",
+ "No listening activity": "Sem atividade de audição",
+ "What the people you follow play on Spotify shows here.": "O que as pessoas que segues estão a ouvir no Spotify aparece aqui.",
+ "now": "agora"
 }

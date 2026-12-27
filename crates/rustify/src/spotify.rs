@@ -350,12 +350,13 @@ impl Desk {
             // The picture of the listener stands before the buttons of the window.
             let me = w - chrome::buttons(ui.ctx, self.v.fullscreen).width() - 8. - PLACE;
             let names = [0, 1, 2].map(|n| n as f32 * (PLACE + APART) + Self::named_place(ui, n)).into_iter().fold(0., f32::max);
+            let places_end = me - 44.;
             // In the middle, and shorter where that leaves no room for the names on its other side. In a
             // small window it goes to the left, and in the smallest there is room for the pictures alone.
             let usual = (w * 0.36).clamp(220., 474.);
-            let middle = 2. * (me - 8. - names) - w - 72.;
-            let field = usual.min(middle.max(320.)).min(me - 8. - 3. * PLACE - 2. * APART - 160.).round();
-            let x = ((w - field - 56.) * 0.5).min(me - 8. - names - 8. - field - 56.).max(96.).round();
+            let middle = 2. * (places_end - 8. - names) - w - 72.;
+            let field = usual.min(middle.max(320.)).min(places_end - 8. - 3. * PLACE - 2. * APART - 160.).round();
+            let x = ((w - field - 56.) * 0.5).min(places_end - 8. - names - 8. - field - 56.).max(96.).round();
             let b = sub(a, x, 8., 48., 48.);
             let (r, h) = hit(ui, "Home", b, tr("Home"));
             let on = matches!(self.route, Route::Home(_));
@@ -374,8 +375,9 @@ impl Desk {
             let round = sub(a, me, 8., PLACE, PLACE);
             ui.painter().fill(round, Corner::Capsule, card_color());
             self.me(ui, round.shrink(8.));
+            self.friends_button(ui, sub(a, me - 42., 14., 36., 36.));
             let x = x + 56. + field + 8.;
-            self.top_places(ui, sub(a, x, 8., me - 8. - x, PLACE))
+            self.top_places(ui, sub(a, x, 8., places_end - 8. - x, PLACE))
         })
     }
     /// Width of the button at `n` with its name.

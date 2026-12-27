@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Ielūgums nosūtīts: {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Ielūgumu neizdevās nosūtīt. Tā vietā ir nokopēta saite.",
  "{name} joined the Jam": "{name} pievienojās Jam",
- "{name} left the Jam": "{name} pameta Jam"
+ "{name} left the Jam": "{name} pameta Jam",
+ "Listening activity": "Klausīšanās aktivitāte",
+ "Listening activity isn't available": "Klausīšanās aktivitāte nav pieejama",
+ "Spotify didn't let this account read what friends are playing.": "Spotify neļāva šim kontam nolasīt, ko klausās draugi.",
+ "Couldn't load listening activity": "Neizdevās ielādēt klausīšanās aktivitāti",
+ "Check your connection and try again.": "Pārbaudi savienojumu un mēģini vēlreiz.",
+ "No listening activity": "Nav klausīšanās aktivitātes",
+ "What the people you follow play on Spotify shows here.": "Šeit būs redzams, ko Spotify klausās cilvēki, kuriem tu seko.",
+ "now": "tagad"
 }

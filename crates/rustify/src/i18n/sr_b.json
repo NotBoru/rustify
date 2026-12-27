@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Pozivnica je poslata: {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Slanje pozivnice nije uspelo. Umesto toga je kopiran link.",
  "{name} joined the Jam": "{name} se pridružuje Jamu",
- "{name} left the Jam": "{name} napušta Jam"
+ "{name} left the Jam": "{name} napušta Jam",
+ "Listening activity": "Aktivnost slušanja",
+ "Listening activity isn't available": "Aktivnost slušanja nije dostupna",
+ "Spotify didn't let this account read what friends are playing.": "Spotify nije dozvolio ovom nalogu da pročita šta prijatelji slušaju.",
+ "Couldn't load listening activity": "Učitavanje aktivnosti slušanja nije uspelo",
+ "Check your connection and try again.": "Proverite vezu i probajte ponovo.",
+ "No listening activity": "Nema aktivnosti slušanja",
+ "What the people you follow play on Spotify shows here.": "Ovde se prikazuje šta na Spotifyju slušaju osobe koje pratite.",
+ "now": "sada"
 }

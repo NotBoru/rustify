@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Η πρόσκληση στάλθηκε: {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Δεν ήταν δυνατή η αποστολή της πρόσκλησης. Αντ’ αυτού αντιγράφηκε ο σύνδεσμος.",
  "{name} joined the Jam": "{name}: συμμετοχή στο Jam",
- "{name} left the Jam": "{name}: αποχώρηση από το Jam"
+ "{name} left the Jam": "{name}: αποχώρηση από το Jam",
+ "Listening activity": "Δραστηριότητα ακρόασης",
+ "Listening activity isn't available": "Η δραστηριότητα ακρόασης δεν είναι διαθέσιμη",
+ "Spotify didn't let this account read what friends are playing.": "Το Spotify δεν επέτρεψε σε αυτόν τον λογαριασμό να δει τι ακούν οι φίλοι.",
+ "Couldn't load listening activity": "Η δραστηριότητα ακρόασης δεν φορτώθηκε",
+ "Check your connection and try again.": "Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+ "No listening activity": "Καμία δραστηριότητα ακρόασης",
+ "What the people you follow play on Spotify shows here.": "Εδώ εμφανίζεται τι ακούν στο Spotify τα άτομα που ακολουθείς.",
+ "now": "τώρα"
 }

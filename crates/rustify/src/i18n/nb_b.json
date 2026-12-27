@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Invitasjonen er sendt til {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Invitasjonen kunne ikke sendes. Lenken er kopiert i stedet.",
  "{name} joined the Jam": "{name} ble med i Jam-en",
- "{name} left the Jam": "{name} forlot Jam-en"
+ "{name} left the Jam": "{name} forlot Jam-en",
+ "Listening activity": "Lytteaktivitet",
+ "Listening activity isn't available": "Lytteaktivitet er ikke tilgjengelig",
+ "Spotify didn't let this account read what friends are playing.": "Spotify lot ikke denne kontoen lese hva venner spiller.",
+ "Couldn't load listening activity": "Kunne ikke laste inn lytteaktivitet",
+ "Check your connection and try again.": "Sjekk tilkoblingen og prøv igjen.",
+ "No listening activity": "Ingen lytteaktivitet",
+ "What the people you follow play on Spotify shows here.": "Her vises det folk du følger spiller på Spotify.",
+ "now": "nå"
 }

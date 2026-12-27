@@ -1004,5 +1004,13 @@
  "Invitation sent to {name}.": "Undangan dikirim ke {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Undangan tidak dapat dikirim. Sebagai gantinya, tautan disalin.",
  "{name} joined the Jam": "{name} bergabung ke Jam",
- "{name} left the Jam": "{name} keluar dari Jam"
+ "{name} left the Jam": "{name} keluar dari Jam",
+ "Listening activity": "Aktivitas mendengarkan",
+ "Listening activity isn't available": "Aktivitas mendengarkan tidak tersedia",
+ "Spotify didn't let this account read what friends are playing.": "Spotify tidak mengizinkan akun ini melihat apa yang sedang diputar teman.",
+ "Couldn't load listening activity": "Aktivitas mendengarkan gagal dimuat",
+ "Check your connection and try again.": "Periksa koneksimu lalu coba lagi.",
+ "No listening activity": "Belum ada aktivitas mendengarkan",
+ "What the people you follow play on Spotify shows here.": "Apa yang diputar orang yang kamu ikuti di Spotify akan muncul di sini.",
+ "now": "baru saja"
 }

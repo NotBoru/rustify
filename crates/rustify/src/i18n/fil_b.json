@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Naipadala ang imbitasyon kay {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Hindi naipadala ang imbitasyon. Kinopya na lang ang link.",
  "{name} joined the Jam": "Sumali si {name} sa Jam",
- "{name} left the Jam": "Umalis si {name} sa Jam"
+ "{name} left the Jam": "Umalis si {name} sa Jam",
+ "Listening activity": "Aktibidad sa pakikinig",
+ "Listening activity isn't available": "Hindi available ang aktibidad sa pakikinig",
+ "Spotify didn't let this account read what friends are playing.": "Hindi pinayagan ng Spotify ang account na ito na basahin kung ano ang pinapatugtog ng mga kaibigan.",
+ "Couldn't load listening activity": "Hindi ma-load ang aktibidad sa pakikinig",
+ "Check your connection and try again.": "Tingnan ang koneksyon mo at subukan ulit.",
+ "No listening activity": "Walang aktibidad sa pakikinig",
+ "What the people you follow play on Spotify shows here.": "Dito lalabas kung ano ang pinapatugtog sa Spotify ng mga taong fina-follow mo.",
+ "now": "ngayon"
 }

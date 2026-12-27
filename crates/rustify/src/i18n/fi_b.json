@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Kutsu lähetetty: {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Kutsua ei voitu lähettää. Linkki kopioitiin sen sijaan.",
  "{name} joined the Jam": "{name} liittyi Jamiin",
- "{name} left the Jam": "{name} poistui Jamista"
+ "{name} left the Jam": "{name} poistui Jamista",
+ "Listening activity": "Kuuntelutiedot",
+ "Listening activity isn't available": "Kuuntelutiedot eivät ole saatavilla",
+ "Spotify didn't let this account read what friends are playing.": "Spotify ei antanut tämän tilin lukea, mitä kaverit kuuntelevat.",
+ "Couldn't load listening activity": "Kuuntelutietojen lataaminen epäonnistui",
+ "Check your connection and try again.": "Tarkista verkkoyhteytesi ja yritä uudelleen.",
+ "No listening activity": "Ei kuuntelutietoja",
+ "What the people you follow play on Spotify shows here.": "Tässä näkyy, mitä seuraamasi ihmiset kuuntelevat Spotifyssa.",
+ "now": "nyt"
 }

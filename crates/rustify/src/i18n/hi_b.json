@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "{name} को न्योता भेज दिया गया।",
  "Couldn’t send the invitation. The link is copied instead.": "न्योता नहीं भेजा जा सका। इसके बजाय लिंक कॉपी कर दिया गया है।",
  "{name} joined the Jam": "{name} Jam में शामिल हुए",
- "{name} left the Jam": "{name} ने Jam छोड़ दिया"
+ "{name} left the Jam": "{name} ने Jam छोड़ दिया",
+ "Listening activity": "सुनने की ऐक्टिविटी",
+ "Listening activity isn't available": "सुनने की ऐक्टिविटी उपलब्ध नहीं है",
+ "Spotify didn't let this account read what friends are playing.": "Spotify ने इस खाते को यह पढ़ने नहीं दिया कि दोस्त क्या चला रहे हैं.",
+ "Couldn't load listening activity": "सुनने की ऐक्टिविटी लोड नहीं हो सकी",
+ "Check your connection and try again.": "अपना कनेक्शन चेक करें और फिर से कोशिश करें.",
+ "No listening activity": "कोई सुनने की ऐक्टिविटी नहीं",
+ "What the people you follow play on Spotify shows here.": "जिन लोगों को आप फ़ॉलो करते हैं, वे Spotify पर क्या चलाते हैं, वह यहाँ दिखेगा.",
+ "now": "अभी"
 }

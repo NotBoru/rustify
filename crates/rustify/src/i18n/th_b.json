@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "ส่งคำชวนถึง {name} แล้ว",
  "Couldn’t send the invitation. The link is copied instead.": "ส่งคำชวนไม่ได้ จึงคัดลอกลิงก์ให้แทน",
  "{name} joined the Jam": "{name} เข้าร่วม Jam แล้ว",
- "{name} left the Jam": "{name} ออกจาก Jam แล้ว"
+ "{name} left the Jam": "{name} ออกจาก Jam แล้ว",
+ "Listening activity": "กิจกรรมการฟัง",
+ "Listening activity isn't available": "กิจกรรมการฟังไม่พร้อมใช้งาน",
+ "Spotify didn't let this account read what friends are playing.": "Spotify ไม่อนุญาตให้บัญชีนี้อ่านว่าเพื่อนกำลังเล่นอะไร",
+ "Couldn't load listening activity": "โหลดกิจกรรมการฟังไม่ได้",
+ "Check your connection and try again.": "โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+ "No listening activity": "ไม่มีกิจกรรมการฟัง",
+ "What the people you follow play on Spotify shows here.": "สิ่งที่คนที่คุณติดตามเล่นบน Spotify จะแสดงที่นี่",
+ "now": "ตอนนี้"
 }

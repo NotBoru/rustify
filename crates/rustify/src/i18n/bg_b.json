@@ -999,5 +999,13 @@
  "Invitation sent to {name}.": "Поканата е изпратена на {name}.",
  "Couldn’t send the invitation. The link is copied instead.": "Поканата не можа да се изпрати. Вместо това връзката е копирана.",
  "{name} joined the Jam": "{name} се присъедини към Jam",
- "{name} left the Jam": "{name} напусна Jam"
+ "{name} left the Jam": "{name} напусна Jam",
+ "Listening activity": "Активност на слушане",
+ "Listening activity isn't available": "Активността на слушане не е налична",
+ "Spotify didn't let this account read what friends are playing.": "Spotify не позволи на този акаунт да прочете какво слушат приятелите.",
+ "Couldn't load listening activity": "Активността на слушане не можа да се зареди",
+ "Check your connection and try again.": "Проверете връзката си и опитайте отново.",
+ "No listening activity": "Няма активност на слушане",
+ "What the people you follow play on Spotify shows here.": "Тук се показва какво слушат в Spotify хората, които следвате.",
+ "now": "сега"
 }
