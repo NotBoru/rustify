@@ -110,7 +110,10 @@ impl Gpu {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("rust-glass"),
             required_features: features,
-            required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
+            required_limits: wgpu::Limits {
+                max_non_sampler_bindings: 16 * 1024,
+                ..wgpu::Limits::default().using_resolution(adapter.limits())
+            },
             // The preset for low usage grows its blocks to 64 MB, of which a third stayed empty.
             memory_hints: wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: (4 << 20)..(16 << 20) },
             ..Default::default()
@@ -1001,11 +1004,12 @@ struct Level {
 struct Growable {
     buffer: wgpu::Buffer,
     label: &'static str,
+    held: Vec<u8>,
 }
 
 impl Growable {
     fn new(device: &wgpu::Device, label: &'static str, size: u64) -> Self {
-        Self { buffer: Self::make(device, label, size), label }
+        Self { buffer: Self::make(device, label, size), label, held: Vec::new() }
     }
     fn make(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
         device.create_buffer(&wgpu::BufferDescriptor {
@@ -1024,13 +1028,44 @@ impl Growable {
         let grown = bytes.len() as u64 > self.buffer.size();
         if grown {
             self.buffer = Self::make(device, self.label, (bytes.len() as u64).next_power_of_two());
+            self.held.clear();
         }
-        queue.write_buffer(&self.buffer, 0, bytes);
+        write_changed(queue, &self.buffer, &mut self.held, bytes);
         grown
     }
 }
 
+/// Writes what differs from `held`, what the buffer holds. Each write costs a
+/// staging buffer, which OpenGL drivers are slow to make, and most frames
+/// change a few shapes of hundreds.
+fn write_changed(queue: &wgpu::Queue, buffer: &wgpu::Buffer, held: &mut Vec<u8>, bytes: &[u8]) {
+    if let Some((start, end)) = changed(held, bytes) {
+        queue.write_buffer(buffer, start as u64, &bytes[start..end]);
+        held.truncate(start);
+        held.extend_from_slice(&bytes[start..]);
+    }
+}
+
+/// The bytes of `new` to write over `old`, in whole words, or `None` when `old`
+/// already starts with them.
+fn changed(old: &[u8], new: &[u8]) -> Option<(usize, usize)> {
+    let words = |b| <[u8]>::as_chunks::<4>(b).0;
+    let (a, b) = (words(old), words(new));
+    let start = a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+    if start == b.len() {
+        return None;
+    }
+    let end = if a.len() < b.len() {
+        b.len()
+    } else {
+        a[..b.len()].iter().zip(b).rposition(|(x, y)| x != y).map_or(b.len(), |i| i + 1)
+    };
+    Some((start * 4, end * 4))
+}
+
 pub struct Renderer {
+    held: [Vec<u8>; 3],
+    staged: usize,
     device: wgpu::Device,
     queue: wgpu::Queue,
     /// Format of the scene and of the backdrops made of it.
@@ -1413,6 +1448,8 @@ impl Renderer {
             timing,
             grid: Grid::default(),
             damage: Damage::default(),
+            held: Default::default(),
+            staged: 0,
             bed: Bed::default(),
             video_turn: 0,
             full_redraw: std::env::var_os("RUST_GLASS_FULL_REDRAW").is_some_and(|v| v != "0"),
@@ -1481,6 +1518,14 @@ impl Renderer {
     }
 
     pub(crate) fn upload_image(&mut self, u: crate::context::ImageUpload) {
+        const UPLOAD_BATCH: usize = 8 << 20;
+        let bytes = u.nv12.as_ref().map_or(u.rgba.len(), |d| d.len());
+        if self.staged > 0 && self.staged.saturating_add(bytes) > UPLOAD_BATCH {
+            self.queue.submit([]);
+            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            self.staged = 0;
+        }
+        self.staged += bytes;
         let Some(data) = u.nv12 else {
             // A renderer that takes the place of another goes on with its numbers.
             self.next_image = u.id.0;
@@ -2286,16 +2331,18 @@ impl Renderer {
         let t = self.targets.as_ref().unwrap();
         let size = [w as f32, h as f32];
         let tex_size = [t.tex.0 as f32, t.tex.1 as f32];
-        q.write_buffer(
+        let quality = self.quality_step() as f32;
+        write_changed(
+            &q,
             &self.globals,
-            0,
+            &mut self.held[0],
             bytemuck::bytes_of(&Globals {
                 size,
                 tex_size,
                 light: data.light,
                 time: data.time,
                 ppp: data.ppp,
-                quality: self.quality_step() as f32,
+                quality,
                 behind: [data.clear[0], data.clear[1], data.clear[2]],
             }),
         );
@@ -2303,7 +2350,7 @@ impl Renderer {
         if n_probes > 0 {
             rects.clear();
             rects.extend(probe_list.iter().map(|p| data.probes[*p as usize].1));
-            q.write_buffer(&self.probes, 0, bytemuck::cast_slice(rects));
+            write_changed(&q, &self.probes, &mut self.held[1], bytemuck::cast_slice(rects));
         }
 
         let passes = if nothing { &[][..] } else { &plan.passes[..] };
@@ -2315,7 +2362,7 @@ impl Renderer {
             infos[at..at + std::mem::size_of::<StatInfo>()].copy_from_slice(bytemuck::bytes_of(&info));
         }
         if !infos.is_empty() {
-            q.write_buffer(&self.infos, 0, infos);
+            write_changed(&q, &self.infos, &mut self.held[2], infos);
         }
 
         let mut enc = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
@@ -2643,6 +2690,7 @@ impl Renderer {
             enc.copy_buffer_to_buffer(&self.stats, 0, &self.readbacks[i].buffer, 0, n_probes as u64 * 8);
         }
         q.submit([enc.finish()]);
+        self.staged = 0;
 
         let arm = |buffer: &wgpu::Buffer, state: &Arc<AtomicU8>| {
             state.store(1, Ordering::Release);
