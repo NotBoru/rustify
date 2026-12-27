@@ -37,7 +37,15 @@ pub fn card_color() -> Color {
 
 /// Width of what is on a page whose panel is `w` wide.
 pub fn page_column(w: f32) -> f32 {
-    (w - 2. * (SIDE + 24.)).max(120.)
+    (w - 2. * side_room()).max(120.)
+}
+/// From the edge of the page to its column. Plates of glass around the column need less.
+fn side_room() -> f32 {
+    if css::see_through() { SIDE + 6. } else { SIDE + 24. }
+}
+/// How far the plates on a page reach out of its column.
+pub fn plate_out() -> f32 {
+    side_room() - 12.
 }
 /// Size of the cover in a page head that is `w` wide.
 pub fn head_cover(w: f32) -> f32 {
@@ -52,12 +60,17 @@ fn profile_edge(w: f32) -> f32 {
 /// Draws the seal in front of the kind of a page.
 pub type Badge = fn(&mut Ui, Vec2, f32);
 fn slab(id: &str, a: Rect) -> Panel {
+    if css::see_through() {
+        // Lists lie on the picture itself. What is full of small things lies on frosted glass.
+        let clear = Material { blur: 0., refraction: 0., outer_refraction: 0., dispersion: 0., dark_range: (0., 1.), light_spill: 0., inner_glow: 0., ..picture::lens() };
+        return Panel::new(id, a).padding(0.).corner(corner()).material(if id == "library" { clear } else { picture::frost() });
+    }
     let plain = Material { tint: Some(panel_color()), shadow: 0., ..Material::REGULAR };
     Panel::new(id, a).padding(0.).corner(corner()).material(plain)
 }
 /// How round the panels are. What is on them comes close to their corners.
 fn corner() -> f32 {
-    css::active().radius.map_or(8., |r| r.min(24.))
+    css::active().radius.map_or(if css::see_through() { 14. } else { 8. }, |r| r.min(24.))
 }
 
 impl Desk {
@@ -134,9 +147,10 @@ impl Desk {
             } else {
                 main.shrink2(vec2(if css::spotify() { SIDE + 24. } else { SIDE }, 0.))
             };
+            let inset = if css::see_through() { side_room() } else { SIDE };
             match song.as_ref().filter(|_| lyrics_mode) {
                 Some(song) => self.lyrics_page(ctx, main, song, 1. - expand),
-                None => self.content(ctx, body, (1. - expand * 2.).max(0.), (SIDE, 32.), (SIDE, 32.), (0., 0.), 1., 0.),
+                None => self.content(ctx, body, (1. - expand * 2.).max(0.), (inset, 32.), (inset, 32.), (0., 0.), 1., 0.),
             }
             // After the page, whose scroll position it follows. It lies in the background all the same.
             self.page_panel(ctx, main, 1. - expand);
@@ -155,15 +169,26 @@ impl Desk {
             });
         }
         if expand < 0.999 {
-            let bar = self.v.floating[0];
+            let mut bar = self.v.floating[0];
+            if css::see_through() {
+                // It floats below the page, or below everything where that is too narrow for it.
+                let page = main.width() >= 760.;
+                let (left, right) = if page { (main.left(), main.right()) } else { (gap, s.right() - gap) };
+                bar = rect(left, bar.top(), right - left, BAR)
+            }
             region(ctx, "player", bar, |ui| {
                 ui.opacity = 1. - expand;
+                picture::plate(ui, "player-glass", bar.shrink2(vec2(0., 6.)), corner() + 4.);
                 self.spotify_bar(ui, bar)
             });
         }
         if expand > 0.001 {
             let color = self.cover_color(song.as_ref().map(|t| (&t.art, t.color)));
-            ctx.background().gradient(s, 0., color.lerp(BLACK, 0.35).fade(expand), color.lerp(BLACK, 0.82).fade(expand), vec2(0., 1.));
+            if css::see_through() {
+                ctx.background().fill(s, 0., Color::black(0.45 * expand))
+            } else {
+                ctx.background().gradient(s, 0., color.lerp(BLACK, 0.35).fade(expand), color.lerp(BLACK, 0.82).fade(expand), vec2(0., 1.))
+            }
             let right = if pane_mode { side.left() } else { s.right() };
             let area = Rect { min: vec2(SIDE, strip + 16.), max: vec2(right - SIDE, s.bottom() - 16.) };
             self.stage(ctx, area, area, expand)
@@ -187,7 +212,9 @@ impl Desk {
                 let page_area = Rect { min: vec2(main.left(), top), max: vec2(page_right, bottom) };
                 let outside = p.add_mask(page_area, corner(), true, Feather::default());
                 let x = (page_right - corner()).max(main.left());
-                p.with_mask(outside, |p| p.fill(rect(x, top, s.right() - x, bottom - top), 0., shade));
+                if !css::see_through() {
+                    p.with_mask(outside, |p| p.fill(rect(x, top, s.right() - x, bottom - top), 0., shade))
+                }
                 slab("inspector", Rect { max: a.max + vec2(24., 0.), ..a }).presence(1. - expand).show(ctx, |ui| self.side_strip(ui, a, peek));
             } else {
                 self.v.side_peek = false
@@ -257,6 +284,11 @@ impl Desk {
     }
     /// The panel under the page, tinted by the page down to where its songs begin.
     fn page_panel(&mut self, ctx: &mut Context, a: Rect, shown: f32) {
+        if css::see_through() {
+            let mut p = ctx.background();
+            p.fill(a, corner(), panel_color().fade(shown));
+            return p.stroke(a, corner(), 1., css::active().surface_border.unwrap_or(Color::white(0.2)).fade(shown));
+        }
         let page = self.pages.get(&self.route).cloned();
         let art = match page.as_deref() {
             Some(Page::List(p)) => Some(&p.art),
@@ -319,7 +351,9 @@ impl Desk {
             let b = sub(a, x, 8., 48., 48.);
             let (r, h) = hit(ui, "Home", b, tr("Home"));
             let on = matches!(self.route, Route::Home(_));
-            ui.painter().fill(b.expand(h), button_corner(b.height()), card_color().lerp(WHITE, 0.05 * h));
+            let round = if css::see_through() { Corner::Radius(14.) } else { button_corner(b.height()) };
+            ui.painter().fill(b.expand(h), round, card_color().lerp(WHITE, 0.05 * h));
+            picture::rim(&mut ui.painter(), b.expand(h), round);
             ui.painter().icon(b.center(), 24., Icon::Home, if on { text_color() } else { muted_color().lerp(text_color(), h) });
             if r.clicked() {
                 self.visit(Route::home())
@@ -461,6 +495,9 @@ impl Desk {
         let (r, h) = hit(ui, "sort", s, tr("Sort and view"));
         let k = h.max(ui.ctx.popup_open(Self::sort_id()) as u8 as f32);
         let color = muted_color().lerp(text_color(), k);
+        if !on {
+            picture::rim(&mut ui.painter(), s.expand2(vec2(4., -2.)).translate(vec2(-2., 0.)), Corner::Capsule)
+        }
         text(ui, sub(c, w - 24. - word, 2., word + 1., 32.), sort, 14., Weight::Regular, color.fade(named));
         ui.painter().icon(vec2(s.right() - 12., s.center().y), 16., self.extra.library_view.icon(), color);
         self.v.library_sort = s;
@@ -496,6 +533,7 @@ impl Desk {
         let t = ui.ctx.animate_bool(r.id.with("open"), open, Tuning::SNAP);
         let b = a.shrink(press(ui, &r));
         ui.painter().fill(b, button_corner(b.height()), card_color().lerp(WHITE, 0.06 * h.max(t)));
+        picture::rim(&mut ui.painter(), b, button_corner(b.height()));
         let mid = if words { vec2(b.left() + 19., b.center().y) } else { b.center() };
         let color = if words { text_color() } else { muted_color().lerp(text_color(), h.max(t)) };
         let (sin, cos) = (t * std::f32::consts::FRAC_PI_4).sin_cos();
@@ -514,7 +552,8 @@ impl Desk {
         let color = self.cover_color(Some((&song.art, song.color)));
         region(ctx, "lyrics-page", a, |ui| {
             ui.opacity = shown;
-            ui.painter().fill(a, corner(), color);
+            ui.painter().fill(a, corner(), if css::see_through() { Color::black(0.4) } else { color });
+            picture::rim(&mut ui.painter(), a, corner());
             let pad = if a.width() < 700. { 24. } else { 64. };
             self.verse(ui, a.shrink2(vec2(pad, 16.)), song, self.audio.position_ms, true);
             if icon(ui, "close-lyrics", sub(a, a.width() - 48., 12., 36., 36.), Icon::Close, tr("Close panel"), false) {
@@ -578,6 +617,8 @@ impl Desk {
     pub fn poster(&mut self, ui: &mut Ui, (art, round, fallback): (&ImageSet, bool, Icon), kind: &str, title: &str, badge: Option<Badge>, below: f32) -> Rect {
         let z = head_cover(ui.available_width());
         let a = row(ui, z);
+        let out = plate_out();
+        picture::plate(ui, "head-plate", a.expand(out), corner());
         self.hero_cover(ui, sub(a, 0., 0., z, z), art, round, fallback);
         let b = Rect { min: vec2(a.left() + z + 24., a.top()), max: a.max };
         let w = b.width();
@@ -664,8 +705,10 @@ impl Desk {
             h.facts.join(" • ")
         };
         text(ui, sub(line, x, 0., w - x, 24.), &facts, 12.5, Weight::Regular, WHITE);
-        ui.space(SIDE * 2.);
+        let clear = css::see_through();
+        ui.space(if clear { plate_out() + 10. } else { SIDE * 2. });
         let a = row(ui, 56.);
+        picture::plate(ui, "action-plate", a.expand2(vec2(plate_out(), 2.)), corner());
         let end = self.actions(ui, a, h, order);
         self.v.head_actions = Rect { min: a.min + vec2(end + 8., 0.), max: a.max };
         ui.space(12.)

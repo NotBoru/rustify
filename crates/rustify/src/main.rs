@@ -44,6 +44,7 @@ mod native;
 mod offline;
 mod pace;
 mod pages;
+mod picture;
 mod playback;
 mod proxy;
 mod session;
@@ -956,6 +957,7 @@ struct Desk {
     movie: playback::Movie,
     mixer: mixer::Mixer,
     themes: themes::Themes,
+    picture: picture::Picture,
     updater: updater::Updater,
     news: Option<updater::News>,
     v: View,

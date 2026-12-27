@@ -460,6 +460,7 @@ impl Desk {
             movie: Default::default(),
             mixer: Default::default(),
             themes: Default::default(),
+            picture: Default::default(),
             updater: Default::default(),
             news: if user_data::OWN_NAME.is_none() { updater::News::startup() } else { None },
             v: View::default(),
