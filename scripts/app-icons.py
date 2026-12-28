@@ -91,6 +91,9 @@ def ico(images):
 
 
 for look in LOOKS:
+    # The usual one is drawn by scripts/spotify-icon.ps1.
+    if look == "glass":
+        continue
     # The usual one is where the packages take it from.
     usual = look == "glass"
     large = Image.open(ASSETS / ("rustify_logo_512.png" if usual else f"icons/{look}.png")).convert("RGBA")
