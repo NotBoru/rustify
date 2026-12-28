@@ -9822,3 +9822,28 @@ async fn a_covered_window_follows_the_player() {
     // The next frame has to see the change, or it shows the new song without its transition.
     assert_eq!(w.desk().audio.now_playing.as_ref().unwrap().uri, shown);
 }
+
+/// The menu of a song in the Spotify look, and the letters that press its lines.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
+async fn spotify_song_menu() {
+    let mut w = Walk::scaled((2560, 1440), 1.112).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.play("water", 1, 74_000, true).await;
+    w.go(list("m_road")).await;
+    let song = w.desk().audio.now_playing.clone().expect("a song");
+    let menu = crate::menus::Menu::track(song.clone(), None);
+    w.app.0.popup(&mut w.host.ctx, menu);
+    w.frames(40);
+    w.save("spotify-song-menu");
+    for name in ["Add to playlist", "Add to queue", "Exclude from your taste profile", "Start a Jam", "Sleep timer", "Go to song radio", "View credits", "Share"] {
+        assert!(w.node(name).is_some(), "no {name}")
+    }
+    for name in ["Play next", "Download to…", "Go to album"] {
+        assert!(w.node(name).is_none(), "{name} is there")
+    }
+    w.tap(Key::Char('s'));
+    w.frames(40);
+    w.save("spotify-song-menu-share");
+    assert!(w.node("Embed track").is_some(), "S does not open Share");
+}

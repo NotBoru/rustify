@@ -488,6 +488,7 @@ enum Do {
     /// Show only the songs that are liked, or all of them again.
     Loved(bool),
     SongOptions,
+    StartJam,
     Key,
     Tempo,
     Shuffle,
@@ -810,6 +811,49 @@ impl Desk {
         self.options(m, ctx).into_iter().filter(|e| !e.marked).filter_map(|e| Some((e.icon?, e.label))).collect()
     }
     fn options(&self, m: &Menu, ctx: &Context) -> Vec<Entry> {
+        let list = self.all_options(m, ctx);
+        match m {
+            Song(t, _) if css::spotify() && t.uri.starts_with("spotify:track:") => self.as_spotify(t, list),
+            _ => list,
+        }
+    }
+
+    /// The menu of a song as the desktop app of Spotify has it.
+    fn as_spotify(&self, t: &Track, mut all: Vec<Entry>) -> Vec<Entry> {
+        let mut take = |found: &dyn Fn(&Entry) -> bool| all.iter().position(found).map(|i| Entry { divider: false, danger: false, ..all.remove(i) });
+        let mut list = Vec::new();
+        if let Some(e) = take(&|e| Part::List.is(e)) {
+            list.push(Entry { icon: Some(Icon::Plus), ..e }.hint("P"))
+        }
+        if let Some(e) = take(&|e| Part::Like.is(e)) {
+            list.push(e.hint("L"))
+        }
+        if let Some(e) = take(&|e| Part::Queue.is(e)) {
+            list.push(e.hint("Q"))
+        }
+        if let Some(e) = take(&|e| matches!(e.action, Some(Do::Change(Change::Remove(..))))) {
+            list.push(Entry { icon: Some(Icon::Close), ..e })
+        }
+        let ignored = self.v.ignored.as_ref().is_some_and(|s| s.contains(&t.uri));
+        let label = if ignored { tr("Include in your taste profile") } else { tr("Exclude from your taste profile") };
+        list.push(Entry { icon: None, ..Entry::new(Icon::MinusCircle, label, Do::Ignore(t.uri.clone(), !ignored)) });
+        if self.v.connect.jam.is_none() {
+            list.push(Entry::new(Icon::People, tr("Start a Jam"), Do::StartJam))
+        }
+        if let Some(e) = take(&|e| matches!(e.submenu, Some(SubKind::Sleep))) {
+            list.push(Entry { icon: Some(Icon::Clock), ..e })
+        }
+        if let Some(e) = take(&|e| Part::Radio.is(e)) {
+            list.push(Entry { icon: None, label: tr("Go to song radio").into(), ..e }.hint("R").divider())
+        }
+        if let Some(e) = take(&|e| Part::Credits.is(e)) {
+            list.push(Entry { icon: None, ..e })
+        }
+        list.push(Entry::submenu(Icon::Share, tr("Share"), SubKind::Share(t.uri.clone())).hint("S").divider());
+        list
+    }
+
+    fn all_options(&self, m: &Menu, ctx: &Context) -> Vec<Entry> {
         let mut list = Vec::new();
         match m {
             Create => {
@@ -831,7 +875,7 @@ impl Desk {
                 }
             }
             Short(t, by) => {
-                let mut all = self.options(&Song(t.clone(), None), ctx);
+                let mut all = self.all_options(&Song(t.clone(), None), ctx);
                 // What is missing for this song is left out.
                 for (part, divider) in [
                     (Part::List, false),
@@ -2078,6 +2122,14 @@ impl Desk {
                                     continue;
                                 }
                                 let (r, hv) = hit_line(ui, ("menu-item", n), b, &entry.label);
+                                // The letter at the end of a line presses it, but not while one is typed
+                                // into the search of the playlists.
+                                let key = entry.hint.as_deref().filter(|_| css::spotify() && !closing && !matches!(submenu, Some(Submenu::Pick(_))));
+                                let key = key.and_then(|h| match h {
+                                    "P" | "L" | "Q" | "R" | "S" => h.chars().next().map(|c| c.to_ascii_lowercase()),
+                                    _ => None,
+                                });
+                                let typed = key.is_some_and(|c| !ui.ctx.input.modifiers.ctrl && !ui.ctx.input.modifiers.alt && ui.ctx.input.take_key(Key::Char(c)));
                                 // On a Mac the entry stays lit while its own menu is open.
                                 let held = css::apple()
                                     && submenu.as_ref().zip(entry.submenu.as_ref()).is_some_and(|(sub, kind)| Self::same_submenu(sub, kind));
@@ -2096,7 +2148,21 @@ impl Desk {
                                     WHITE.lerp(MUTED, 0.08 * (1. - hv))
                                 };
                                 row_back(ui, item, hv);
-                                if let Some(icon) = entry.icon {
+                                let like = match &entry.action {
+                                    Some(Do::Change(Change::Like(_, like))) if css::spotify() => Some(*like),
+                                    _ => None,
+                                };
+                                if let Some(like) = like {
+                                    // Liked Songs has its own picture there, and a mark for a song that is in it.
+                                    let at = vec2(item.left() + indent * 0.5 - 1., item.center().y);
+                                    if like {
+                                        let tile = rect(at.x - 9., at.y - 9., 18., 18.);
+                                        ui.painter().gradient(tile, 3., Color::hex(0x450af5), Color::hex(0xc4efd9), vec2(1., 1.));
+                                        ui.painter().icon(at, 11., Icon::Heart, WHITE);
+                                    } else {
+                                        ui.painter().icon(at, MENU_TEXT + 3.5, Icon::CheckCircle, accent_color());
+                                    }
+                                } else if let Some(icon) = entry.icon {
                                     ui.painter().icon(
                                         vec2(item.left() + indent * 0.5 - 1., item.center().y),
                                         MENU_TEXT + 3.5,
@@ -2108,8 +2174,8 @@ impl Desk {
                                 if entry.submenu.is_some() {
                                     ui.painter().icon(
                                         vec2(item.right() - 17., item.center().y),
-                                        15.,
-                                        Icon::ChevronRight,
+                                        if css::spotify() { 10. } else { 15. },
+                                        if css::spotify() { Icon::Play } else { Icon::ChevronRight },
                                         MUTED.lerp(WHITE, hv),
                                     );
                                     label_right -= 22.;
@@ -2158,7 +2224,7 @@ impl Desk {
                                         plain_hover = true;
                                     }
                                 }
-                                if r.clicked() {
+                                if r.clicked() || typed {
                                     if let Some(action) = entry.action {
                                         selected = Some(action);
                                     } else if let Some(kind) = entry.submenu.clone() {
@@ -2341,6 +2407,7 @@ impl Desk {
                 Do::Open(r) => self.go(r),
                 Do::Copy(u) => copy(ctx, &u),
                 Do::Share(u) => copy(ctx, &u),
+                Do::StartJam => self.connect.start_jam(),
                 Do::OpenUrl(u) => ctx
                     .host_commands
                     .push(rust_glass::context::HostCommand::OpenUrl(u)),
@@ -2590,9 +2657,10 @@ impl Desk {
             }
             Submenu::Share(uri) => {
                 let [link, embed] = share_labels(uri);
-                let picked = if submenu_row(ui, "link", link, Some(Icon::Link), false).clicked {
+                let symbol = |icon| (!css::spotify()).then_some(icon);
+                let picked = if submenu_row(ui, "link", link, symbol(Icon::Link), false).clicked {
                     Some(Do::Copy(uri.clone()))
-                } else if submenu_row(ui, "embed", embed, Some(Icon::Copy), false).clicked {
+                } else if submenu_row(ui, "embed", embed, symbol(Icon::Copy), false).clicked {
                     Some(Do::Embed(uri.clone()))
                 } else {
                     None
