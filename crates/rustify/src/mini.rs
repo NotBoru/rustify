@@ -741,7 +741,7 @@ fn mini_lyrics_panel(ui:&mut Ui,a:Rect,snapshot:&Snapshot)->Option<MiniAction>{
         });
         let active=if synced{rows.partition_point(|r|r.from<=now).checked_sub(1)}else{None};
         let manual=ui.make_id("manual");
-        if ui.ctx.input.scroll.y!=0.&&ui.ctx.input.pointer.is_some_and(|p|b.contains(p)){
+        if ui.ctx.input.scroll.y!=0.&&ui.pointer_in(b){
             ui.ctx.set(manual,ui.ctx.time+if synced{3.}else{f64::INFINITY});
         }
         let resume=ui.ctx.get::<f64>(manual);

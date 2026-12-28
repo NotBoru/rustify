@@ -330,14 +330,17 @@ impl Desk {
         let ins_edge = (side_open && pane >= 0.999 && !alone && !editing)
             .then(|| self.pull_inspector(ctx, inspector_max));
         let inspector_w = self.inspector_width(inspector_max);
+        let fold = slide(ctx, "library-fold", self.v.rail);
+        let away = slide(ctx, "library-away", self.v.fullscreen && self.v.expanded);
+        let expand = player_slide(ctx, self.v.expanded);
+        // A hidden library must not leave its resize edge listening behind the big player.
+        let covered = away >= 0.999 || alone || mix_full > 0.001;
         let (edge, room) = self.fit_library(
             ctx,
             most,
             side_open.then_some(inspector_w + gap).or_else(|| editing.then_some(t.side + gap)),
+            covered,
         );
-        let fold = slide(ctx, "library-fold", self.v.rail);
-        let away = slide(ctx, "library-away", self.v.fullscreen && self.v.expanded);
-        let expand = player_slide(ctx, self.v.expanded);
         let lang_ease = if self.v.lang_at > 0. && !self.extra.reduce {
             let v = ((ctx.time - self.v.lang_at) / 0.34).clamp(0., 1.) as f32;
             if v < 1. {
@@ -440,12 +443,13 @@ impl Desk {
         self.more_menu(ctx, if expand > 0.5 { f32::MAX } else { bar.width() });
         self.key_menu(ctx);
         self.tempo_menu(ctx);
+        self.mix_menu(ctx);
         self.leave_mix(ctx)
     }
     /// Folds the library where the window has no room for it. `most` is what it may take while no
     /// side panel is open, and `side` what an open one takes away from that. Returns its edge,
     /// unless that is stuck, and the room there is for it.
-    pub fn fit_library(&mut self, ctx: &mut Context, most: f32, side: Option<f32>) -> (Option<Response>, f32) {
+    pub fn fit_library(&mut self, ctx: &mut Context, most: f32, side: Option<f32>, covered: bool) -> (Option<Response>, f32) {
         let (room, side_open) = (most - side.unwrap_or(0.), side.is_some());
         // Zoom leaves the smallest window a hair short of its size.
         let fits = room > SHELF_MIN - 0.5;
@@ -453,7 +457,7 @@ impl Desk {
         // What is opened by hand in a narrow window folds again with the next wide one.
         self.v.library_narrow = ctx.screen.width() < if side_open { NARROW_WITH_PANE } else { NARROW };
         self.v.library_open &= self.v.library_narrow;
-        let edge = (fits && !self.v.fullscreen).then(|| self.pull_library(ctx, room));
+        let edge = (fits && !self.v.fullscreen && !covered).then(|| self.pull_library(ctx, room));
         self.v.rail = !fits || if self.v.library_narrow { !self.v.library_open } else { self.extra.compact };
         (edge, room)
     }
@@ -1118,7 +1122,7 @@ impl Desk {
                 ui.spacing = 0.;
                 // The arrow keys show it as the pointer does.
                 let back = |ui: &mut Ui, id: Id, a: Rect, on: bool| {
-                    let near = ui.ctx.input.pointer.is_some_and(|p| a.contains(p) && ui.clip.contains(p));
+                    let near = ui.pointer_in(a);
                     let h = ui.ctx.animate_bool(id.with("inside"), near || on, Tuning::SNAP).clamp(0., 1.);
                     ui.painter().fill(a, 8., Color::white(0.1 * h));
                     h
@@ -1244,7 +1248,7 @@ impl Desk {
                         let (r, _) = hit(ui, ("recent", &item.uri), b, title);
                         rows.push(r.id);
                         let forget = ui.make_id(("forget", &item.uri));
-                        let inside = ui.ctx.input.pointer.is_some_and(|p| b.contains(p) && ui.clip.contains(p))
+                        let inside = ui.pointer_in(b)
                             || ui.ctx.shows_focus(r.id)
                             || ui.ctx.shows_focus(forget);
                         let h = ui.ctx.animate_bool(r.id.with("inside"), inside, Tuning::SNAP);

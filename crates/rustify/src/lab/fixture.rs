@@ -227,6 +227,8 @@ fn list(uri: &str, title: &str, owner: &str, description: &str, cover: Option<&s
         feed: if owner == "You" { None } else { feed("playlist", uri) },
         made_for: if owner == "Spotify" { "Mira".into() } else { String::new() },
         public: Some(true),
+        added_by: Vec::new(),
+        members: Vec::new(),
     })
 }
 fn album(id: &str) -> Option<Page> {

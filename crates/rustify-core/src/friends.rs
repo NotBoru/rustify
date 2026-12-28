@@ -14,6 +14,7 @@ use crate::spclient::SpClient;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const FEED: &str = "https://spclient.wg.spotify.com/listening-activity/v1/feed";
 const BUDDYLIST: &str = "https://spclient.wg.spotify.com/presence-view/v1/buddylist";
@@ -21,6 +22,10 @@ const BUDDYLIST: &str = "https://spclient.wg.spotify.com/presence-view/v1/buddyl
 const FEED_LIMIT: u32 = 100;
 /// How many name and song reads run at once on a first load.
 const READS: usize = 6;
+/// Most names and songs kept between polls.
+const KEPT: usize = 512;
+/// A name or song that could not be read is not asked for again right away.
+const MISS_TTL: Duration = Duration::from_secs(600);
 
 /// One friend, with the song they are playing or last played.
 #[derive(Clone, Debug, Default)]
@@ -73,20 +78,28 @@ impl FriendsError {
 }
 
 /// Names and pictures that rarely change, kept between polls so each refresh
-/// asks only for the list itself. Only answers are kept.
+/// asks only for the list itself. Only answers are kept, and items that could
+/// not be read wait for a while before they are asked for again.
 #[derive(Default)]
 pub struct FriendsCache {
     profiles: Mutex<HashMap<String, (String, ImageSet)>>,
     tracks: Mutex<HashMap<String, TrackInfo>>,
+    missed_profiles: Mutex<HashMap<String, Instant>>,
+    missed_tracks: Mutex<HashMap<String, Instant>>,
 }
 
 /// What the panel shows of a song: title, artist names, first artist, cover.
 type TrackInfo = (String, String, String, ImageSet);
 
-impl FriendsCache {
-    pub fn shared() -> Arc<Self> {
-        Arc::new(Self::default())
+fn keep<K: Eq + std::hash::Hash, V>(map: &mut HashMap<K, V>, key: K, value: V) {
+    if map.len() >= KEPT {
+        map.clear();
     }
+    map.insert(key, value);
+}
+
+fn recently_missed(missed: &HashMap<String, Instant>, key: &str) -> bool {
+    missed.get(key).is_some_and(|at| at.elapsed() < MISS_TTL)
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -299,25 +312,35 @@ pub async fn load(api: &ApiClient, cache: &FriendsCache) -> Result<Vec<FriendAct
 }
 
 async fn enrich(api: &ApiClient, sp: &SpClient, cache: &FriendsCache, entries: Vec<LiveEntry>) -> Vec<FriendActivity> {
-    let (users, tracks) = {
-        let profiles = cache.profiles.lock().unwrap_or_else(|e| e.into_inner());
-        let known = cache.tracks.lock().unwrap_or_else(|e| e.into_inner());
-        let users: HashSet<String> = entries
-            .iter()
-            .map(|e| user_id(&e.user_uri).to_string())
-            .filter(|id| !profiles.contains_key(id))
-            .collect();
-        let tracks: HashSet<String> = entries
-            .iter()
-            .map(|e| e.track_uri.clone())
-            .filter(|uri| !known.contains_key(uri))
-            .collect();
-        (users, tracks)
+    let users: HashSet<String> = {
+        let missing: HashSet<String> = {
+            let profiles = cache.profiles.lock().unwrap_or_else(|e| e.into_inner());
+            entries
+                .iter()
+                .map(|e| user_id(&e.user_uri).to_string())
+                .filter(|id| !profiles.contains_key(id))
+                .collect()
+        };
+        let missed = cache.missed_profiles.lock().unwrap_or_else(|e| e.into_inner());
+        missing.into_iter().filter(|id| !recently_missed(&missed, id)).collect()
+    };
+    let tracks: HashSet<String> = {
+        let missing: HashSet<String> = {
+            let known = cache.tracks.lock().unwrap_or_else(|e| e.into_inner());
+            entries
+                .iter()
+                .map(|e| e.track_uri.clone())
+                .filter(|uri| !known.contains_key(uri))
+                .collect()
+        };
+        let missed = cache.missed_tracks.lock().unwrap_or_else(|e| e.into_inner());
+        missing.into_iter().filter(|uri| !recently_missed(&missed, uri)).collect()
     };
     let limit = Arc::new(tokio::sync::Semaphore::new(READS));
     let mut reads = tokio::task::JoinSet::new();
     for id in users {
         let (sp, limit) = (sp.clone(), limit.clone());
+        let key = id.clone();
         reads.spawn(async move {
             let _turn = limit.acquire_owned().await;
             let profile = sp
@@ -327,14 +350,15 @@ async fn enrich(api: &ApiClient, sp: &SpClient, cache: &FriendsCache, entries: V
                 .and_then(|bytes| parse_profile_view(&bytes).ok())
                 .map(|p| {
                     let name = if p.display_name.is_empty() { id.clone() } else { p.display_name };
-                    (id, name, p.image)
+                    (name, p.image)
                 });
-            Read::Profile(profile)
+            Read::Profile(key, profile)
         });
     }
     let pf = Pathfinder::new(api.clone());
     for uri in tracks {
         let (pf, limit) = (pf.clone(), limit.clone());
+        let key = uri.clone();
         reads.spawn(async move {
             let _turn = limit.acquire_owned().await;
             let track = load_track(&pf, &uri)
@@ -348,18 +372,33 @@ async fn enrich(api: &ApiClient, sp: &SpClient, cache: &FriendsCache, entries: V
                         .map(|a| a.uri.clone())
                         .find(|u| u.starts_with("spotify:artist:"))
                         .unwrap_or_default();
-                    (uri, t.title, t.artist_names, artist, t.art)
+                    (t.title, t.artist_names, artist, t.art)
                 });
-            Read::Track(track)
+            Read::Track(key, track)
         });
     }
+    let now = Instant::now();
     while let Some(done) = reads.join_next().await {
         match done {
-            Ok(Read::Profile(Some((id, name, image)))) => {
-                cache.profiles.lock().unwrap_or_else(|e| e.into_inner()).insert(id, (name, image));
+            Ok(Read::Profile(id, Some((name, image)))) => {
+                let mut missed = cache.missed_profiles.lock().unwrap_or_else(|e| e.into_inner());
+                missed.remove(&id);
+                drop(missed);
+                keep(&mut cache.profiles.lock().unwrap_or_else(|e| e.into_inner()), id, (name, image));
             }
-            Ok(Read::Track(Some((uri, title, artists, artist, art)))) => {
-                cache.tracks.lock().unwrap_or_else(|e| e.into_inner()).insert(uri, (title, artists, artist, art));
+            Ok(Read::Profile(id, None)) => {
+                let mut missed = cache.missed_profiles.lock().unwrap_or_else(|e| e.into_inner());
+                keep(&mut missed, id, now);
+            }
+            Ok(Read::Track(uri, Some((title, artists, artist, art)))) => {
+                let mut missed = cache.missed_tracks.lock().unwrap_or_else(|e| e.into_inner());
+                missed.remove(&uri);
+                drop(missed);
+                keep(&mut cache.tracks.lock().unwrap_or_else(|e| e.into_inner()), uri, (title, artists, artist, art));
+            }
+            Ok(Read::Track(uri, None)) => {
+                let mut missed = cache.missed_tracks.lock().unwrap_or_else(|e| e.into_inner());
+                keep(&mut missed, uri, now);
             }
             _ => {}
         }
@@ -390,8 +429,8 @@ async fn enrich(api: &ApiClient, sp: &SpClient, cache: &FriendsCache, entries: V
 }
 
 enum Read {
-    Profile(Option<(String, String, ImageSet)>),
-    Track(Option<(String, String, String, String, ImageSet)>),
+    Profile(String, Option<(String, ImageSet)>),
+    Track(String, Option<(String, String, String, ImageSet)>),
 }
 
 /// How long ago something happened, in the short form of Spotify's panel.
@@ -405,7 +444,7 @@ pub enum Ago {
 }
 
 pub fn ago(timestamp_ms: i64, now_ms: i64) -> Ago {
-    let secs = ((now_ms - timestamp_ms) / 1000).max(0);
+    let secs = (now_ms.saturating_sub(timestamp_ms) / 1000).max(0);
     if secs < 60 {
         Ago::Now
     } else if secs < 3_600 {

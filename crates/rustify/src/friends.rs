@@ -14,11 +14,15 @@ const BADGE: f32 = 20.;
 pub struct FriendsState {
     pub cache: Arc<FriendsCache>,
     /// The last list read, kept while the next one is on its way.
-    pub list: Option<Vec<FriendActivity>>,
+    pub list: Option<Arc<Vec<FriendActivity>>>,
     pub error: Option<FriendsError>,
     pub in_flight: bool,
     pub fetched_at: Option<Instant>,
     pub request: u64,
+    /// Whether the main window is visible and in front, so polling only runs while someone looks at it.
+    pub focused: bool,
+    /// Failed reads in a row; the next automatic try waits longer each time.
+    pub failures: u32,
 }
 
 impl Desk {
@@ -31,6 +35,12 @@ impl Desk {
         self.friends.request += 1;
         self.friends.fetched_at = Some(Instant::now());
         self.jobs.friends(self.friends.request, self.friends.cache.clone());
+    }
+    /// Tries again after an error, on the person's request.
+    pub fn retry_friends(&mut self) {
+        self.friends.error = None;
+        self.friends.failures = 0;
+        self.refresh_friends();
     }
     /// A read came back.
     pub fn friends_loaded(
@@ -45,19 +55,29 @@ impl Desk {
         self.friends.fetched_at = Some(Instant::now());
         match result {
             Ok(list) => {
-                self.friends.list = Some(list);
+                self.friends.list = Some(Arc::new(list));
                 self.friends.error = None;
+                self.friends.failures = 0;
             }
-            Err(error) => self.friends.error = Some(error),
+            Err(error) => {
+                self.friends.error = Some(error);
+                self.friends.failures = self.friends.failures.saturating_add(1);
+            }
         }
     }
-    /// While the panel is open and the window draws, the list is read again every 20 seconds.
+    /// While the panel is open in the focused window, the list is read again every 20 seconds.
+    /// A refusal is not asked again by itself, and other errors back off.
     pub fn friends_tick(&mut self, ctx: &mut Context) {
-        if self.v.pane != Pane::Friends || self.friends.in_flight {
+        if self.v.pane != Pane::Friends || self.friends.in_flight || !self.friends.focused {
             return;
         }
+        let wait = match self.friends.error {
+            Some(FriendsError::Unavailable) => return,
+            Some(_) => POLL.saturating_mul(1 << self.friends.failures.min(4)),
+            None => POLL,
+        };
         match self.friends.fetched_at.map(|at| at.elapsed()) {
-            Some(elapsed) if elapsed < POLL => ctx.request_repaint_after(POLL - elapsed),
+            Some(elapsed) if elapsed < wait => ctx.request_repaint_after(wait - elapsed),
             _ => self.refresh_friends(),
         }
     }
@@ -70,9 +90,10 @@ impl Desk {
     /// The panel: a title, a close button, and the friends.
     pub fn friends_panel(&mut self, ui: &mut Ui, head: Rect, body: Rect) {
         let flat = css::spotify();
-        let pad = if flat { 14.4 } else { 4. };
+        // The Spotify panel already insets its head by the panel padding; the glass one does not.
+        let pad = if flat { 0. } else { 4. };
         text(ui, sub(head, pad, 0., head.width() - pad - 36., head.height()), tr("Listening activity"), if flat { 14.4 } else { 17. }, Weight::Bold, text_color());
-        let close = Rect::from_center_size(vec2(head.right() - if flat { 26. } else { 17. }, head.center().y), Vec2::splat(28.));
+        let close = Rect::from_center_size(vec2(if flat { head.right() + 14.4 - 26. } else { head.right() - 17. }, head.center().y), Vec2::splat(28.));
         if icon(ui, "friends-close", close, Icon::Close, tr("Close panel"), false) {
             self.v.pane = Pane::None
         }
@@ -92,17 +113,20 @@ impl Desk {
                 });
             }
             (_, Some(FriendsError::Unavailable)) => {
-                ui.in_rect("friends-unavailable", body, |ui| {
-                    state(ui, Icon::People, tr("Listening activity isn't available"), tr("Spotify didn't let this account read what friends are playing."), None);
+                let retry = ui.in_rect("friends-unavailable", body, |ui| {
+                    state(ui, Icon::People, tr("Listening activity isn't available"), tr("Spotify didn't let this account read what friends are playing."), Some((tr("Try again"), Icon::Undo)))
                 });
+                if retry {
+                    self.retry_friends();
+                }
             }
             (_, Some(_)) => {
-                ui.in_rect("friends-error", body, |ui| {
-                    if state(ui, Icon::Warning, tr("Couldn't load listening activity"), tr("Check your connection and try again."), Some((tr("Try again"), Icon::Undo))) {
-                        self.friends.fetched_at = None;
-                        self.refresh_friends();
-                    }
+                let retry = ui.in_rect("friends-error", body, |ui| {
+                    state(ui, Icon::Warning, tr("Couldn't load listening activity"), tr("Check your connection and try again."), Some((tr("Try again"), Icon::Undo)))
                 });
+                if retry {
+                    self.retry_friends();
+                }
             }
             (Some(_), None) => {
                 ui.in_rect("friends-empty", body, |ui| {
@@ -178,7 +202,11 @@ impl Desk {
             equalizer_bars(ui, vec2(x, line_y + 10.), green, n);
             x += 18.;
         }
-        let title = if f.track_name.is_empty() { f.track_uri.clone() } else { f.track_name.clone() };
+        let title = if f.track_name.is_empty() && !f.track_uri.is_empty() {
+            tr("Unknown").to_string()
+        } else {
+            f.track_name.clone()
+        };
         let sep = " • ";
         let sep_w = ui.ctx.measure(sep, 13.5, Weight::Regular).x;
         let title_w = ui.ctx.measure(&title, 13.5, Weight::Regular).x;

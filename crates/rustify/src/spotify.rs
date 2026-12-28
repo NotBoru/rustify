@@ -99,10 +99,12 @@ impl Desk {
         let most = s.width() - 3. * gap - PAGE_MIN - edge_strip;
         // The panel opens in place of the strip.
         let side = if pane_mode { Some(self.side_width() + gap - edge_strip) } else { mix_editor.then_some(t.side + gap) };
-        let (edge, room) = self.fit_library(ctx, most, side);
+        let expand = shell::player_slide(ctx, self.v.expanded);
+        let full_page = mix_editor && mix_full >= 0.999;
+        // The big player and the full-page editor hide the library, so its edge must not stay active.
+        let (edge, room) = self.fit_library(ctx, most, side, self.v.expanded || full_page);
         let slide = |ctx: &mut Context, name: &str, on: bool| ctx.animate_bool(Id::new(name), on, SLIDE).clamp(0., 1.);
         let fold = slide(ctx, "library-fold", self.v.rail);
-        let expand = shell::player_slide(ctx, self.v.expanded);
 
         // The buttons of the window are in the line with the search. The big player has them in the strip above it.
         let line = if chrome::own_frame() { 0. } else { strip };
@@ -115,7 +117,6 @@ impl Desk {
         let covers = s.width() - RAIL - side_w - 4. * gap < PAGE_MIN;
         let side = Rect { min: vec2(s.right() - gap - side_w, lerp(top, strip + gap, expand)), max: vec2(s.right() - gap, lerp(bottom, s.bottom() - gap, expand)) };
         let place = self.mix_place(s, shelf.right(), (top, bottom), mix_t, mix_full);
-        let full_page = mix_editor && mix_full >= 0.999;
         let overlay = mix_editor && place.docked.left() - shelf.right() - 2. * gap < 310.;
         let right = if full_page || overlay {
             s.right()
@@ -140,9 +141,9 @@ impl Desk {
                     if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
                 });
                 self.library_drop_target(ctx, shelf, corner());
-                self.library_edge(ctx, shelf, edge, room);
             }
         }
+        self.library_edge(ctx, shelf, edge, room);
         if !full_page {
             let search_body = matches!(&self.route, Route::Search(q) if !q.is_empty());
             let body = if css::spotify() && !search_body {
@@ -228,6 +229,7 @@ impl Desk {
         self.more_menu(ctx, f32::MAX);
         self.key_menu(ctx);
         self.tempo_menu(ctx);
+        self.mix_menu(ctx);
         self.leave_mix(ctx)
     }
     /// The color Spotify picked for a cover, or its average, dark enough for white text.
@@ -350,13 +352,14 @@ impl Desk {
             // The picture of the listener stands before the buttons of the window.
             let me = w - chrome::buttons(ui.ctx, self.v.fullscreen).width() - 8. - PLACE;
             let names = (0..PLACES.len()).map(|n| n as f32 * (PLACE + APART) + Self::named_place(ui, n)).fold(0., f32::max);
-            let places_end = me - 44.;
+            // Listening activity sits left of the picture, and the places stop before it.
+            let edge = me - 8. - 36. - 8.;
             // In the middle, and shorter where that leaves no room for the names on its other side. In a
             // small window it goes to the left, and in the smallest there is room for the pictures alone.
             let usual = (w * 0.36).clamp(220., 474.);
-            let middle = 2. * (places_end - 8. - names) - w - 72.;
-            let field = usual.min(middle.max(320.)).min(places_end - 8. - PLACES.len() as f32 * PLACE - (PLACES.len() - 1) as f32 * APART - 160.).round();
-            let x = ((w - field - 56.) * 0.5).min(places_end - 8. - names - 8. - field - 56.).max(96.).round();
+            let middle = 2. * (edge - names) - w - 72.;
+            let field = usual.min(middle.max(320.)).min(edge - PLACES.len() as f32 * PLACE - (PLACES.len() - 1) as f32 * APART - 160.).round();
+            let x = ((w - field - 56.) * 0.5).min(edge - names - 8. - field - 56.).max(96.).round();
             let b = sub(a, x, 8., 48., 48.);
             let (r, h) = hit(ui, "Home", b, tr("Home"));
             let on = matches!(self.route, Route::Home(_));
@@ -375,9 +378,9 @@ impl Desk {
             let round = sub(a, me, 8., PLACE, PLACE);
             ui.painter().fill(round, Corner::Capsule, card_color());
             self.me(ui, round.shrink(8.));
-            self.friends_button(ui, sub(a, me - 42., 14., 36., 36.));
+            self.friends_button(ui, sub(a, me - 44., 14., 36., 36.));
             let x = x + 56. + field + 8.;
-            self.top_places(ui, sub(a, x, 8., places_end - 8. - x, PLACE))
+            self.top_places(ui, sub(a, x, 8., (edge - x).max(PLACE), PLACE))
         })
     }
     /// Width of the button at `n` with its name.
@@ -446,7 +449,7 @@ impl Desk {
     fn spotify_shelf(&mut self, ui: &mut Ui) {
         let a = ui.available();
         let w = a.width() - 32.;
-        let shift = self.spotify_download_header(ui, a);
+        let shift = self.download_header(ui, a);
         let b = sub(a, 16., 14. + shift, w, 36.);
         let title = tr("Your Library");
         let name = ui.ctx.measure(title, 16., Weight::Bold).x + 2.;
@@ -539,7 +542,7 @@ impl Desk {
         if r.hovered {
             beside(ui, r.id, c, tr("Create playlist or folder"))
         }
-        let shift = self.spotify_rail_download(ui, Rect { min: a.min + vec2(0., 104.), max: a.max });
+        let shift = self.rail_download(ui, Rect { min: a.min + vec2(0., 104.), max: a.max });
         self.items(ui, Rect { min: vec2(a.left(), a.top() + 104. + shift), max: a.max }, true)
     }
     /// The plus that opens the menu for new playlists. It turns into a cross while that is open.
@@ -698,11 +701,9 @@ impl Desk {
             x = ui.ctx.measure(&names.join(", "), 12.5, Weight::Bold).x.min(w * 0.6);
             let t = Track { artists: h.artists.to_vec(), ..Default::default() };
             self.artist_line_in(ui, ui.make_id("by"), sub(line, 0., 0., x + 2., 24.), &t, 12.5, Weight::Bold, WHITE);
-        } else if !h.owner.is_empty() {
-            x = ui.ctx.measure(h.owner, 12.5, Weight::Bold).x.min(w * 0.6);
-            if link_text_ex(ui, "owner", sub(line, 0., 0., x + 1., 24.), h.owner, 12.5, Weight::Bold, WHITE).0 {
-                self.go(Route::User(format!("spotify:user:{}", h.owner_id)))
-            }
+        } else if !h.owner.is_empty() || h.members.len() > 1 {
+            let room = w * 0.6;
+            x = self.owner_links(ui, sub(line, 0., 0., room, 24.), h, 12.5, Weight::Bold, WHITE);
         }
         // On its own, because facts that are read from the right would take it to their other end.
         if x > 0. && !h.facts.is_empty() {
